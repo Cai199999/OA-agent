@@ -4,7 +4,7 @@
 
 > 非结构化输入 → 结构化单据 → 硬规则校验 → 缺失追问 → 人工确认 → 落库 → 字段级证据 → 回放评测。
 
-当前状态：**S5 + S6a 完成（2026-11-25）**。底座 `base-v1.1-2026-11-24` 已冻结且未改动；范围与边界已冻结（`docs/09`）；S0 骨架、S1 请假域、R1/R2/R3 迭代、S3 持久化与审批链、S4 公文/事项域、S5 底座接入、S6a P2 三域 Schema/规则/服务均已跑通。
+当前状态：**S6 完成（2026-11-25）**。底座 `base-v1.1-2026-11-24` 已冻结且未改动；范围与边界已冻结（`docs/09`）；S0 骨架、S1 请假域、R1/R2/R3 迭代、S3 持久化与审批链、S4 公文/事项域、S5 底座接入、S6 P2 三域（Schema/规则/抽取/回放/Canonical）均已跑通。
 
 评测：
 - 请假 `leave-40`：R3 字段 **100%**、表单严格 **100%**、误放行 **0%**、追问 **0.25 轮**。
@@ -108,6 +108,7 @@ H1/H2/H3 已实现，H4 已完成（2026-11-25，77/77 + 26/26 + 101/101），�
 | [`docs/eval/2026-11-25-matter-r0-r3.md`](docs/eval/2026-11-25-matter-r0-r3.md) | 公文/事项 R0→R3：指标、规则、剩余问题 |
 | [`docs/eval/2026-11-25-s5-base-integration.md`](docs/eval/2026-11-25-s5-base-integration.md) | S5 底座接入：10 项清单、路由、故障隔离、边界 |
 | [`docs/eval/2026-11-25-s6-p2-domains.md`](docs/eval/2026-11-25-s6-p2-domains.md) | S6a P2 三域：会议室/用印/采购 Schema、规则、服务、待办 |
+| [`docs/eval/2026-11-25-s6b-p2-extraction.md`](docs/eval/2026-11-25-s6b-p2-extraction.md) | S6b P2 自然语言抽取：三域 20 条回放、R0–R3、Canonical |
 | [`docs/adr/0001-底座冻结与零改动接入.md`](docs/adr/0001-底座冻结与零改动接入.md) | 初版冻结决策（部分被 ADR 0002 取代） |
 | [`docs/adr/0002-解冻与底座通用加固.md`](docs/adr/0002-解冻与底座通用加固.md) | 解冻决策、加固范围、重新冻结与验收 |
 | [`docs/adr/0003-业务范围与完整度策略.md`](docs/adr/0003-业务范围与完整度策略.md) | P1/P2/P3 范围、完整度口径、物业定位、端口调整 |
@@ -154,6 +155,9 @@ bash scripts/run-eval.sh --mode r1 --set leave-40 --concurrency 4 --out eval/run
 bash scripts/run-eval.sh --mode r2 --set leave-40 --concurrency 4 --out eval/runs/2026-11-25-r2
 bash scripts/run-eval.sh --mode r3 --set leave-40 --concurrency 4 --out eval/runs/2026-11-25-r3
 bash scripts/run-eval.sh --form matter --mode r3 --set matter-40 --concurrency 4 --out eval/runs/2026-11-25-matter-r3
+bash scripts/run-eval.sh --form meeting --mode r3 --set meeting-20 --concurrency 4 --out eval/runs/2026-11-25-meeting-r3
+bash scripts/run-eval.sh --form seal --mode r3 --set seal-20 --concurrency 4 --out eval/runs/2026-11-25-seal-r3
+bash scripts/run-eval.sh --form purchase --mode r3 --set purchase-20 --concurrency 4 --out eval/runs/2026-11-25-purchase-r3
 bash scripts/run-eval.sh --report-only --out eval/runs/2026-11-25-matter-r3
 
 # S5 底座接入（需底座 8600 已启动）
@@ -162,7 +166,7 @@ python3 scripts/check-base-routing.py
 python3 scripts/check-base-integration.py --uninstall
 ```
 
-S0–S6a 已验证：`pytest` 118/118、Alembic 迁移 `flow_agent_db` 到 11 张业务表、`/health` 与 `/ready` 均 UP；请假 R0/R1/R2/R3 与公文 R0/R1/R3 各 40 条跑完；S3 HTTP 草稿→提交→审批→人工修改 diff；S5 底座安装/确认/查询/取消/重启/故障隔离/卸载；S6a 会议室/用印/采购结构化草稿→审批→待办全部通过。
+S0–S6 已验证：`pytest` 128/128、Alembic 迁移 `flow_agent_db` 到 11 张业务表、`/health` 与 `/ready` 均 UP；请假/公文各 40 条、P2 三域各 20 条回放跑完；S3 HTTP 草稿→提交→审批→人工修改 diff；S5 底座安装/确认/查询/取消/重启/故障隔离/卸载；S6 三域自然语言→草稿→确认→审批→待办全部通过。
 
 内部 OA API（S3，S5 再接 Canonical v1）：
 

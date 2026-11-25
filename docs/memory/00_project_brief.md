@@ -129,11 +129,16 @@
   - 会议室 `R-MT-00..08`、用印 `R-SZ-00..05`、采购/维修 `R-CG-00..06`；
   - 三域结构化草稿→提交→审批→待办全部通过；单号 `MT-/SZ-/CG-`；
   - 通用 HTTP `POST /api/v1/oa/drafts` 支持 `formType`；
-  - 报告 `docs/eval/2026-11-25-s6-p2-domains.md`；测试 `pytest` 118/118。
-  - 未完成：三域各 20 条回放集、自然语言抽取、Canonical P2 能力卡。
+  - 报告 `docs/eval/2026-11-25-s6-p2-domains.md`。
+- S6b 已完成（2026-11-25）：
+  - `meeting-20 / seal-20 / purchase-20` 各 20 条，10 正例 / 10 负例；
+  - 自然语言抽取 + R3 归一化；
+  - R3 指标：会议室 96.88%/100%、用印 98.33%/95%、采购 97.78%/100%，误放行均 0；
+  - Canonical 能力 `oa.meeting.draft / oa.seal.draft / oa.purchase.draft`；
+  - 报告 `docs/eval/2026-11-25-s6b-p2-extraction.md`；测试 `pytest` 128/128。
 
 ## 下一步
 
-1. S6b：三域 20 条回放集 + 自然语言抽取 + Canonical 能力。
+1. S6c：P2 三域在底座的自然语言路由抽查与演示脚本。
 2. R4：标题语义归一化、主送别名映射、扩评测集。
 3. S7：三路检索 + 知识沉淀 + outbox/Redis Stream。

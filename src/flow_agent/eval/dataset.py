@@ -66,6 +66,8 @@ class ExpectedForm(BaseModel):
 class GenericCase(BaseModel):
     id: str
     input: str
+    now: datetime
+    timezone: str
     context: Any
     expected: ExpectedForm
     must_not_accept: bool = False
@@ -85,13 +87,21 @@ def load_generic_cases(
     cases: list[GenericCase] = []
     for item in data.get("cases", []):
         context_data = deep_merge(defaults, item.get("context", {}))
+        context_data.setdefault("now", data.get("now"))
+        context_data.setdefault("timezone", data.get("timezone", "Asia/Shanghai"))
+        context_data["source_text"] = item["input"]
+        expected = ExpectedForm(**item["expected"])
         cases.append(
             GenericCase(
                 id=item["id"],
                 input=item["input"],
+                now=context_data["now"],
+                timezone=context_data["timezone"],
                 context=context_model(**context_data),
-                expected=ExpectedForm(**item["expected"]),
-                must_not_accept=bool(item.get("must_not_accept", False)),
+                expected=expected,
+                must_not_accept=bool(
+                    item.get("must_not_accept", not expected.submittable)
+                ),
                 tags=list(item.get("tags", [])),
             )
         )

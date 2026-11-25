@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, time
 from decimal import Decimal
 
 import pytest
@@ -61,6 +61,25 @@ class FakeMatterExtractor:
         )
 
 
+class FakeMeetingExtractor:
+    def extract(self, case):
+        return Prediction(
+            form_type=FormType.MEETING,
+            fields={
+                "room_name": "3号楼会议室",
+                "meeting_date": date(2026, 11, 25),
+                "start_time": time(10, 0),
+                "end_time": time(11, 0),
+                "attendees": 5,
+                "equipment": ["投影"],
+                "project_id": "P-3",
+                "purpose": None,
+            },
+            missing_fields=[],
+            submittable=True,
+        )
+
+
 @pytest.fixture
 def service() -> CanonicalService:
     engine = create_engine(
@@ -74,6 +93,7 @@ def service() -> CanonicalService:
         request_service=RequestService(factory),
         extractor_factory=FakeExtractor,
         matter_extractor_factory=FakeMatterExtractor,
+        p2_extractor_factory=lambda domain: FakeMeetingExtractor(),
     )
     engine.dispose()
 
@@ -87,6 +107,8 @@ def test_card_and_manifest(service: CanonicalService) -> None:
     assert any(
         item["capabilityId"] == "oa.matter.draft" for item in card["capabilities"]
     )
+    for capability in ("oa.meeting.draft", "oa.seal.draft", "oa.purchase.draft"):
+        assert any(item["capabilityId"] == capability for item in card["capabilities"])
     assert card["permissions"]["agentUse"] == "agent:oa-entry-agent:use"
     assert "internalToken" not in str(card)
 
@@ -160,6 +182,32 @@ def test_matter_draft_submit_confirm(service: CanonicalService) -> None:
     )
     assert confirmed["status"] == "SUCCEEDED"
     assert confirmed["output"]["requestNo"].startswith("GW-")
+
+
+def test_meeting_draft_submit_confirm(service: CanonicalService) -> None:
+    task = service.execute(
+        "oa.meeting.draft",
+        {"text": "明天上午 10 点到 11 点，3 号楼会议室，5 个人，要投影"},
+        "30001",
+    )
+    assert task["status"] == "SUCCEEDED"
+    assert task["output"]["formType"] == "MEETING"
+    assert task["output"]["submittable"] is True
+    draft_no = task["output"]["draftNo"]
+
+    pending = service.execute(
+        "oa.request.submit", {"draftNo": draft_no}, "30001", "meeting-canonical-1"
+    )
+    assert pending["status"] == "WAITING_CONFIRM"
+    confirmed = service.confirm(
+        pending["taskId"],
+        pending["confirmation"]["token"],
+        "APPROVE",
+        None,
+        "30001",
+    )
+    assert confirmed["status"] == "SUCCEEDED"
+    assert confirmed["output"]["requestNo"].startswith("MT-")
 
 
 def test_submit_reject(service: CanonicalService) -> None:

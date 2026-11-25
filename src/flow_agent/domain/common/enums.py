@@ -9,6 +9,9 @@ from enum import StrEnum
 class FormType(StrEnum):
     LEAVE = "LEAVE"
     MATTER = "MATTER"
+    MEETING = "MEETING"
+    SEAL = "SEAL"
+    PURCHASE = "PURCHASE"
     QUERY = "QUERY"
     UNKNOWN = "UNKNOWN"
 

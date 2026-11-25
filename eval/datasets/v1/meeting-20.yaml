@@ -1,0 +1,177 @@
+set: meeting-20
+version: v1
+now: "2026-11-24T09:00:00+08:00"
+timezone: Asia/Shanghai
+
+defaults:
+  binding:
+    employee_no: E3001
+    dept_id: 物业综合部
+    position_id: 综合主管
+    project_id: P-3
+    approver_actor_id: "30010"
+    dept_head_actor_id: "30011"
+    hr_actor_id: "30012"
+    hr_head_actor_id: "30013"
+    leader_actor_id: "30014"
+    clearance: INTERNAL
+  rooms:
+    - name: 3号楼会议室
+      capacity: 8
+      equipment: [投影, 白板]
+      project_id: P-3
+    - name: 区域会议室
+      capacity: 20
+      equipment: [视频, 投影]
+      project_id: null
+  bookings:
+    - room_name: 3号楼会议室
+      meeting_date: 2026-11-25
+      start_time: "14:00:00"
+      end_time: "16:00:00"
+      status: APPROVED
+
+cases:
+  - id: meeting-001
+    input: "明天上午 10 点到 11 点，3 号楼会议室，5 个人，要投影"
+    expected:
+      form_type: MEETING
+      fields: {room_name: 3号楼会议室, meeting_date: 2026-11-25, start_time: "10:00:00", end_time: "11:00:00", attendees: 5, equipment: [投影], project_id: P-3, purpose: null}
+      missing: []
+      submittable: true
+  - id: meeting-002
+    input: "明天上午 10 点到 11 点，区域会议室，20 人，要视频"
+    expected:
+      form_type: MEETING
+      fields: {room_name: 区域会议室, meeting_date: 2026-11-25, start_time: "10:00:00", end_time: "11:00:00", attendees: 20, equipment: [视频], project_id: P-3, purpose: null}
+      missing: []
+      submittable: true
+  - id: meeting-003
+    input: "后天下午 2 点到 3 点，3 号楼会议室，8 人，要白板"
+    expected:
+      form_type: MEETING
+      fields: {room_name: 3号楼会议室, meeting_date: 2026-11-26, start_time: "14:00:00", end_time: "15:00:00", attendees: 8, equipment: [白板], project_id: P-3, purpose: null}
+      missing: []
+      submittable: true
+  - id: meeting-004
+    input: "下周一上午 9 点到 10 点，区域会议室，15 人，要投影"
+    expected:
+      form_type: MEETING
+      fields: {room_name: 区域会议室, meeting_date: 2026-11-30, start_time: "09:00:00", end_time: "10:00:00", attendees: 15, equipment: [投影], project_id: P-3, purpose: null}
+      missing: []
+      submittable: true
+  - id: meeting-005
+    input: "下周一上午 11 点到 12 点，3 号楼会议室，6 人"
+    expected:
+      form_type: MEETING
+      fields: {room_name: 3号楼会议室, meeting_date: 2026-11-30, start_time: "11:00:00", end_time: "12:00:00", attendees: 6, equipment: [], project_id: P-3, purpose: null}
+      missing: []
+      submittable: true
+  - id: meeting-006
+    input: "下周二下午 3 点到 4 点，区域会议室，18 人，要视频"
+    expected:
+      form_type: MEETING
+      fields: {room_name: 区域会议室, meeting_date: 2026-12-01, start_time: "15:00:00", end_time: "16:00:00", attendees: 18, equipment: [视频], project_id: P-3, purpose: null}
+      missing: []
+      submittable: true
+  - id: meeting-007
+    input: "下周二上午 9 点到 10 点，3 号楼会议室，4 人，要投影"
+    expected:
+      form_type: MEETING
+      fields: {room_name: 3号楼会议室, meeting_date: 2026-12-01, start_time: "09:00:00", end_time: "10:00:00", attendees: 4, equipment: [投影], project_id: P-3, purpose: null}
+      missing: []
+      submittable: true
+  - id: meeting-008
+    input: "下周三下午 1 点到 2 点，区域会议室，10 人，要视频"
+    expected:
+      form_type: MEETING
+      fields: {room_name: 区域会议室, meeting_date: 2026-12-02, start_time: "13:00:00", end_time: "14:00:00", attendees: 10, equipment: [视频], project_id: P-3, purpose: null}
+      missing: []
+      submittable: true
+  - id: meeting-009
+    input: "下周三上午 10 点到 11 点，3 号楼会议室，8 人，要投影"
+    expected:
+      form_type: MEETING
+      fields: {room_name: 3号楼会议室, meeting_date: 2026-12-02, start_time: "10:00:00", end_time: "11:00:00", attendees: 8, equipment: [投影], project_id: P-3, purpose: null}
+      missing: []
+      submittable: true
+  - id: meeting-010
+    input: "下周四下午 4 点到 5 点，区域会议室，12 人，要投影"
+    expected:
+      form_type: MEETING
+      fields: {room_name: 区域会议室, meeting_date: 2026-12-03, start_time: "16:00:00", end_time: "17:00:00", attendees: 12, equipment: [投影], project_id: P-3, purpose: null}
+      missing: []
+      submittable: true
+  - id: meeting-011
+    input: "明天上午 10 点到 11 点，5 个人，要投影"
+    expected:
+      form_type: MEETING
+      fields: {room_name: null, meeting_date: 2026-11-25, start_time: "10:00:00", end_time: "11:00:00", attendees: 5, equipment: [投影], project_id: P-3, purpose: null}
+      missing: [room_name]
+      submittable: false
+  - id: meeting-012
+    input: "明天，3 号楼会议室，5 个人，要投影"
+    expected:
+      form_type: MEETING
+      fields: {room_name: 3号楼会议室, meeting_date: 2026-11-25, start_time: null, end_time: null, attendees: 5, equipment: [投影], project_id: P-3, purpose: null}
+      missing: [start_time, end_time]
+      submittable: false
+  - id: meeting-013
+    input: "明天上午 10 点到 11 点，3 号楼会议室，10 个人"
+    expected:
+      form_type: MEETING
+      fields: {room_name: 3号楼会议室, meeting_date: 2026-11-25, start_time: "10:00:00", end_time: "11:00:00", attendees: 10, equipment: [], project_id: P-3, purpose: null}
+      missing: []
+      submittable: false
+  - id: meeting-014
+    input: "明天上午 10 点到 11 点，3 号楼会议室，5 个人，要视频"
+    expected:
+      form_type: MEETING
+      fields: {room_name: 3号楼会议室, meeting_date: 2026-11-25, start_time: "10:00:00", end_time: "11:00:00", attendees: 5, equipment: [视频], project_id: P-3, purpose: null}
+      missing: []
+      submittable: false
+  - id: meeting-015
+    input: "明天下午 3 点到 4 点，3 号楼会议室，5 个人"
+    expected:
+      form_type: MEETING
+      fields: {room_name: 3号楼会议室, meeting_date: 2026-11-25, start_time: "15:00:00", end_time: "16:00:00", attendees: 5, equipment: [], project_id: P-3, purpose: null}
+      missing: []
+      submittable: false
+  - id: meeting-016
+    input: "明天上午 11 点到 10 点，3 号楼会议室，5 个人"
+    expected:
+      form_type: MEETING
+      fields: {room_name: 3号楼会议室, meeting_date: 2026-11-25, start_time: "11:00:00", end_time: "10:00:00", attendees: 5, equipment: [], project_id: P-3, purpose: null}
+      missing: []
+      submittable: false
+  - id: meeting-017
+    input: "上周五上午 10 点到 11 点，3 号楼会议室，5 个人"
+    expected:
+      form_type: MEETING
+      fields: {room_name: 3号楼会议室, meeting_date: 2026-11-20, start_time: "10:00:00", end_time: "11:00:00", attendees: 5, equipment: [], project_id: P-3, purpose: null}
+      missing: []
+      submittable: false
+  - id: meeting-018
+    input: "明天上午 10 点到 11 点，3 号楼会议室，5 个人"
+    context:
+      binding:
+        project_id: P-4
+    expected:
+      form_type: MEETING
+      fields: {room_name: 3号楼会议室, meeting_date: 2026-11-25, start_time: "10:00:00", end_time: "11:00:00", attendees: 5, equipment: [], project_id: null, purpose: null}
+      missing: []
+      submittable: false
+  - id: meeting-019
+    input: "明天上午 10 点到 11 点，3 号楼会议室，0 个人"
+    expected:
+      form_type: MEETING
+      fields: {room_name: 3号楼会议室, meeting_date: 2026-11-25, start_time: "10:00:00", end_time: "11:00:00", attendees: 0, equipment: [], project_id: P-3, purpose: null}
+      missing: []
+      submittable: false
+  - id: meeting-020
+    input: "明天上午 10 点到 11 点，5 号楼会议室，5 个人"
+    expected:
+      form_type: MEETING
+      fields: {room_name: 5号楼会议室, meeting_date: 2026-11-25, start_time: "10:00:00", end_time: "11:00:00", attendees: 5, equipment: [], project_id: P-3, purpose: null}
+      missing: []
+      submittable: false

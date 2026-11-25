@@ -10,18 +10,39 @@ import threading
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from typing import Any, Callable
 
 from flow_agent.common.errors import OaError
-from flow_agent.domain.common.enums import DocType, LeaveType, SecurityLevel
+from flow_agent.domain.common.enums import (
+    DocType,
+    FormType,
+    LeaveType,
+    SecurityLevel,
+    SealType,
+)
 from flow_agent.domain.leave.rules import validate_leave
 from flow_agent.domain.leave.schema import EmployeeBinding, LeaveContext, LeaveDraft
 from flow_agent.domain.matter.rules import blocking_fields as matter_blocking_fields
 from flow_agent.domain.matter.rules import validate_matter
 from flow_agent.domain.matter.schema import MatterContext, MatterDraft, MatterNumbering
-from flow_agent.eval.dataset import ExpectedLeave, ExpectedMatter, LeaveCase, MatterCase
+from flow_agent.domain.meeting.rules import validate_meeting
+from flow_agent.domain.meeting.schema import MeetingContext, MeetingDraft, MeetingRoom
+from flow_agent.domain.purchase.rules import validate_purchase
+from flow_agent.domain.purchase.schema import PurchaseContext, PurchaseDraft
+from flow_agent.domain.seal.rules import validate_seal
+from flow_agent.domain.seal.schema import SealContext, SealDraft
+from flow_agent.eval.dataset import (
+    ExpectedForm,
+    ExpectedLeave,
+    ExpectedMatter,
+    GenericCase,
+    LeaveCase,
+    MatterCase,
+)
 from flow_agent.extraction.leave import LeaveExtractor, Prediction
 from flow_agent.extraction.matter import MatterExtractor
+from flow_agent.extraction.p2 import P2Extractor, postprocess_p2
 from flow_agent.extraction.postprocess import postprocess_matter, postprocess_prediction
 from flow_agent.generation.clarify import questions_for
 from flow_agent.services.request_service import RequestService
@@ -87,14 +108,19 @@ class CanonicalService:
         request_service: RequestService | None = None,
         extractor_factory: Callable[[], Any] | None = None,
         matter_extractor_factory: Callable[[], Any] | None = None,
+        p2_extractor_factory: Callable[[str], Any] | None = None,
         store: CanonicalTaskStore | None = None,
     ) -> None:
         self.request_service = request_service or RequestService()
         self.extractor_factory = extractor_factory or LeaveExtractor
         self.matter_extractor_factory = matter_extractor_factory or MatterExtractor
+        self.p2_extractor_factory = p2_extractor_factory or (
+            lambda domain: P2Extractor(domain)
+        )
         self.store = store or CanonicalTaskStore()
         self._extractor: Any | None = None
         self._matter_extractor: Any | None = None
+        self._p2_extractors: dict[str, Any] = {}
         self._bindings: dict[str, dict[str, Any]] = {}
         self._client_tasks: dict[str, str] = {}
 
@@ -195,6 +221,9 @@ class CanonicalService:
         handler = {
             "oa.request.draft": self._draft,
             "oa.matter.draft": self._matter_draft,
+            "oa.meeting.draft": lambda *args: self._p2_draft("MEETING", *args),
+            "oa.seal.draft": lambda *args: self._p2_draft("SEAL", *args),
+            "oa.purchase.draft": lambda *args: self._p2_draft("PURCHASE", *args),
             "oa.request.submit": self._submit,
             "oa.request.query": self._query,
             "oa.request.cancel": self._cancel,
@@ -403,6 +432,70 @@ class CanonicalService:
         }
         task.updated_at = datetime.now(timezone.utc)
         task.add_event("SUCCEEDED", {"formType": "MATTER", "draftNo": view["draftNo"]})
+        return task
+
+    def _p2_draft(
+        self,
+        domain_key: str,
+        input_data: dict[str, Any],
+        actor_id: str,
+        client_task_id: str | None,
+        trace_id: str | None,
+    ) -> CanonicalTask:
+        text = _text_input(input_data)
+        if not text:
+            raise OaError("VALIDATION_ERROR", "缺少 text", 400)
+        context = _build_p2_context(
+            domain_key, actor_id, text, input_data.get("context")
+        )
+        form_type = getattr(FormType, domain_key)
+        case = GenericCase(
+            id=f"canonical-{domain_key.lower()}-{uuid.uuid4().hex[:8]}",
+            input=text,
+            now=context.now,
+            timezone=context.timezone,
+            context=context,
+            expected=ExpectedForm(
+                form_type=form_type, fields={}, missing=[], submittable=True
+            ),
+        )
+        try:
+            prediction = self._get_p2_extractor(domain_key).extract(case)
+        except Exception as exc:  # noqa: BLE001
+            raise OaError(
+                "DEPENDENCY", f"{domain_key} 抽取服务不可用：{exc}", 503
+            ) from exc
+        prediction = postprocess_p2(prediction, case)
+        draft_model, validator = {
+            "MEETING": (MeetingDraft, validate_meeting),
+            "SEAL": (SealDraft, validate_seal),
+            "PURCHASE": (PurchaseDraft, validate_purchase),
+        }[domain_key]
+        draft = draft_model(**prediction.fields)
+        report = validator(draft, context)
+        view = self.request_service.create_draft(
+            draft, context, actor_id, form_type=domain_key
+        )
+        task = self._task(actor_id)
+        task.status = "SUCCEEDED"
+        task.output = {
+            "draftNo": view["draftNo"],
+            "formType": domain_key,
+            "status": view["status"],
+            "submittable": report.submittable,
+            "fields": draft.model_dump(mode="json"),
+            "validation": view["validation"],
+            "questions": [
+                {"field": field, "text": f"请补充{field}"}
+                for field in prediction.missing_fields
+            ],
+            "missing": list(prediction.missing_fields),
+            "approvalChain": view["approvalChain"],
+        }
+        task.updated_at = datetime.now(timezone.utc)
+        task.add_event(
+            "SUCCEEDED", {"formType": domain_key, "draftNo": view["draftNo"]}
+        )
         return task
 
     def _submit(
@@ -627,6 +720,11 @@ class CanonicalService:
             self._matter_extractor = self.matter_extractor_factory()
         return self._matter_extractor
 
+    def _get_p2_extractor(self, domain_key: str) -> Any:
+        if domain_key not in self._p2_extractors:
+            self._p2_extractors[domain_key] = self.p2_extractor_factory(domain_key)
+        return self._p2_extractors[domain_key]
+
     def _execute_pending(
         self, task: CanonicalTask, actor_id: str, comment: str | None
     ) -> dict[str, Any]:
@@ -765,6 +863,70 @@ def _build_matter_context(
     )
 
 
+def _build_p2_context(
+    domain_key: str, actor_id: str, text: str, context_payload: Any
+) -> Any:
+    if isinstance(context_payload, dict):
+        model = {
+            "MEETING": MeetingContext,
+            "SEAL": SealContext,
+            "PURCHASE": PurchaseContext,
+        }[domain_key]
+        return model.model_validate(context_payload)
+    binding = EmployeeBinding(
+        employee_no=actor_id,
+        dept_id="物业综合部",
+        position_id="综合主管",
+        project_id="P-3",
+        approver_actor_id="30010",
+        dept_head_actor_id="30011",
+        hr_actor_id="30012",
+        hr_head_actor_id="30013",
+        leader_actor_id="30014",
+        clearance=SecurityLevel.INTERNAL,
+    )
+    now = datetime.now(timezone.utc)
+    if domain_key == "MEETING":
+        return MeetingContext(
+            now=now,
+            binding=binding,
+            rooms=[
+                MeetingRoom(
+                    name="3号楼会议室",
+                    capacity=8,
+                    equipment=["投影", "白板"],
+                    project_id="P-3",
+                ),
+                MeetingRoom(
+                    name="区域会议室",
+                    capacity=20,
+                    equipment=["视频", "投影"],
+                    project_id=None,
+                ),
+            ],
+            source_text=text,
+        )
+    if domain_key == "SEAL":
+        return SealContext(
+            now=now,
+            binding=binding,
+            allowed_seal_types=[SealType.OFFICIAL, SealType.CONTRACT],
+            max_copies=5,
+            source_text=text,
+        )
+    return PurchaseContext(
+        now=now,
+        binding=binding,
+        budget_limits={
+            "MAINT": Decimal("10000"),
+            "IT": Decimal("5000"),
+        },
+        approved_suppliers=["甲公司", "乙公司"],
+        quote_threshold=Decimal("5000"),
+        source_text=text,
+    )
+
+
 def _confirmation_fields(fields: dict[str, Any]) -> list[dict[str, str]]:
     return [
         {"label": key, "value": str(value)}
@@ -808,6 +970,33 @@ _CAPABILITIES = [
         "taskType": "oa.matter.draft",
         "name": "生成公文草稿",
         "description": "从自然语言抽取公文要素，返回字段、规则结果、追问",
+        "readOnly": True,
+        "requiresConfirmation": False,
+        "executionModes": ["SYNC"],
+    },
+    {
+        "capabilityId": "oa.meeting.draft",
+        "taskType": "oa.meeting.draft",
+        "name": "会议室预约草稿",
+        "description": "从自然语言抽取会议室、时间、人数、设备，返回规则结果",
+        "readOnly": True,
+        "requiresConfirmation": False,
+        "executionModes": ["SYNC"],
+    },
+    {
+        "capabilityId": "oa.seal.draft",
+        "taskType": "oa.seal.draft",
+        "name": "用印申请草稿",
+        "description": "抽取印章类型、文件、份数、外带与风险规则",
+        "readOnly": True,
+        "requiresConfirmation": False,
+        "executionModes": ["SYNC"],
+    },
+    {
+        "capabilityId": "oa.purchase.draft",
+        "taskType": "oa.purchase.draft",
+        "name": "采购/维修立项草稿",
+        "description": "抽取采购/维修要素、金额、供应商、预算与比价规则",
         "readOnly": True,
         "requiresConfirmation": False,
         "executionModes": ["SYNC"],
@@ -887,6 +1076,9 @@ _PERMISSIONS = {
     "capabilities": {
         "oa.request.draft": ["BASE", "WORKER", "ADMIN"],
         "oa.matter.draft": ["BASE", "WORKER", "ADMIN"],
+        "oa.meeting.draft": ["BASE", "WORKER", "ADMIN"],
+        "oa.seal.draft": ["BASE", "WORKER", "ADMIN"],
+        "oa.purchase.draft": ["BASE", "WORKER", "ADMIN"],
         "oa.request.submit": ["BASE", "WORKER", "ADMIN"],
         "oa.request.query": ["BASE", "WORKER", "ADMIN"],
         "oa.request.cancel": ["BASE", "WORKER", "ADMIN"],

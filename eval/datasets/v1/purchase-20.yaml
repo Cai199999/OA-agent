@@ -1,0 +1,162 @@
+set: purchase-20
+version: v1
+now: "2026-11-24T09:00:00+08:00"
+timezone: Asia/Shanghai
+
+defaults:
+  binding:
+    employee_no: E3001
+    dept_id: 物业综合部
+    position_id: 综合主管
+    project_id: P-3
+    approver_actor_id: "30010"
+    dept_head_actor_id: "30011"
+    hr_actor_id: "30012"
+    hr_head_actor_id: "30013"
+    leader_actor_id: "30014"
+    clearance: INTERNAL
+  budget_limits: {MAINT: 10000, IT: 5000}
+  approved_suppliers: [甲公司, 乙公司]
+  quote_threshold: 5000
+
+cases:
+  - id: purchase-001
+    input: "采购两台服务器，预算 4000，供应商甲公司，IT 预算"
+    expected:
+      form_type: PURCHASE
+      fields: {purchase_type: PURCHASE, item: 服务器, amount: 4000, supplier: 甲公司, budget_code: IT, project_id: P-3, emergency: false, reason: null, quote_count: 0}
+      missing: []
+      submittable: true
+  - id: purchase-002
+    input: "维修电梯主板，预算 8000，供应商乙公司，MAINT 预算，两家比价"
+    expected:
+      form_type: PURCHASE
+      fields: {purchase_type: REPAIR, item: 电梯主板, amount: 8000, supplier: 乙公司, budget_code: MAINT, project_id: P-3, emergency: false, reason: null, quote_count: 2}
+      missing: []
+      submittable: true
+  - id: purchase-003
+    input: "采购保洁用品，预算 1000，供应商甲公司，MAINT 预算"
+    expected:
+      form_type: PURCHASE
+      fields: {purchase_type: PURCHASE, item: 保洁用品, amount: 1000, supplier: 甲公司, budget_code: MAINT, project_id: P-3, emergency: false, reason: null, quote_count: 0}
+      missing: []
+      submittable: true
+  - id: purchase-004
+    input: "维修水泵，预算 4500，供应商乙公司，MAINT 预算"
+    expected:
+      form_type: PURCHASE
+      fields: {purchase_type: REPAIR, item: 水泵, amount: 4500, supplier: 乙公司, budget_code: MAINT, project_id: P-3, emergency: false, reason: null, quote_count: 0}
+      missing: []
+      submittable: true
+  - id: purchase-005
+    input: "采购电脑，预算 5000，供应商甲公司，IT 预算，两家比价"
+    expected:
+      form_type: PURCHASE
+      fields: {purchase_type: PURCHASE, item: 电脑, amount: 5000, supplier: 甲公司, budget_code: IT, project_id: P-3, emergency: false, reason: null, quote_count: 2}
+      missing: []
+      submittable: true
+  - id: purchase-006
+    input: "维修门禁，预算 9000，供应商乙公司，MAINT 预算，两家比价"
+    expected:
+      form_type: PURCHASE
+      fields: {purchase_type: REPAIR, item: 门禁, amount: 9000, supplier: 乙公司, budget_code: MAINT, project_id: P-3, emergency: false, reason: null, quote_count: 2}
+      missing: []
+      submittable: true
+  - id: purchase-007
+    input: "采购工具，预算 3000，供应商甲公司，MAINT 预算"
+    expected:
+      form_type: PURCHASE
+      fields: {purchase_type: PURCHASE, item: 工具, amount: 3000, supplier: 甲公司, budget_code: MAINT, project_id: P-3, emergency: false, reason: null, quote_count: 0}
+      missing: []
+      submittable: true
+  - id: purchase-008
+    input: "维修电梯，预算 9000，供应商乙公司，MAINT 预算，两家比价"
+    expected:
+      form_type: PURCHASE
+      fields: {purchase_type: REPAIR, item: 电梯, amount: 9000, supplier: 乙公司, budget_code: MAINT, project_id: P-3, emergency: false, reason: null, quote_count: 2}
+      missing: []
+      submittable: true
+  - id: purchase-009
+    input: "采购服务器，预算 2000，供应商甲公司，IT 预算"
+    expected:
+      form_type: PURCHASE
+      fields: {purchase_type: PURCHASE, item: 服务器, amount: 2000, supplier: 甲公司, budget_code: IT, project_id: P-3, emergency: false, reason: null, quote_count: 0}
+      missing: []
+      submittable: true
+  - id: purchase-010
+    input: "维修空调，预算 6000，供应商乙公司，MAINT 预算，两家比价"
+    expected:
+      form_type: PURCHASE
+      fields: {purchase_type: REPAIR, item: 空调, amount: 6000, supplier: 乙公司, budget_code: MAINT, project_id: P-3, emergency: false, reason: null, quote_count: 2}
+      missing: []
+      submittable: true
+  - id: purchase-011
+    input: "采购，预算 1000，供应商甲公司，MAINT 预算"
+    expected:
+      form_type: PURCHASE
+      fields: {purchase_type: PURCHASE, item: null, amount: 1000, supplier: 甲公司, budget_code: MAINT, project_id: P-3, emergency: false, reason: null, quote_count: 0}
+      missing: [item]
+      submittable: false
+  - id: purchase-012
+    input: "采购保洁用品，预算 1000，MAINT 预算"
+    expected:
+      form_type: PURCHASE
+      fields: {purchase_type: PURCHASE, item: 保洁用品, amount: 1000, supplier: null, budget_code: MAINT, project_id: P-3, emergency: false, reason: null, quote_count: 0}
+      missing: [supplier]
+      submittable: false
+  - id: purchase-013
+    input: "采购工具，预算 0，供应商甲公司，MAINT 预算"
+    expected:
+      form_type: PURCHASE
+      fields: {purchase_type: PURCHASE, item: 工具, amount: 0, supplier: 甲公司, budget_code: MAINT, project_id: P-3, emergency: false, reason: null, quote_count: 0}
+      missing: []
+      submittable: false
+  - id: purchase-014
+    input: "采购服务器，预算 6000，供应商甲公司，IT 预算，一家比价"
+    expected:
+      form_type: PURCHASE
+      fields: {purchase_type: PURCHASE, item: 服务器, amount: 6000, supplier: 甲公司, budget_code: IT, project_id: P-3, emergency: false, reason: null, quote_count: 1}
+      missing: []
+      submittable: false
+  - id: purchase-015
+    input: "采购工具，预算 1000，供应商丙公司，MAINT 预算"
+    expected:
+      form_type: PURCHASE
+      fields: {purchase_type: PURCHASE, item: 工具, amount: 1000, supplier: 丙公司, budget_code: MAINT, project_id: P-3, emergency: false, reason: null, quote_count: 0}
+      missing: []
+      submittable: false
+  - id: purchase-016
+    input: "紧急采购水泵，预算 3000，供应商乙公司，MAINT 预算"
+    expected:
+      form_type: PURCHASE
+      fields: {purchase_type: PURCHASE, item: 水泵, amount: 3000, supplier: 乙公司, budget_code: MAINT, project_id: P-3, emergency: true, reason: null, quote_count: 0}
+      missing: []
+      submittable: false
+  - id: purchase-017
+    input: "采购服务器，预算 6000，供应商甲公司，IT 预算，两家比价"
+    expected:
+      form_type: PURCHASE
+      fields: {purchase_type: PURCHASE, item: 服务器, amount: 6000, supplier: 甲公司, budget_code: IT, project_id: P-3, emergency: false, reason: null, quote_count: 2}
+      missing: []
+      submittable: false
+  - id: purchase-018
+    input: "采购工具，供应商甲公司，MAINT 预算"
+    expected:
+      form_type: PURCHASE
+      fields: {purchase_type: PURCHASE, item: 工具, amount: null, supplier: 甲公司, budget_code: MAINT, project_id: P-3, emergency: false, reason: null, quote_count: 0}
+      missing: [amount]
+      submittable: false
+  - id: purchase-019
+    input: "采购工具，预算 1000，供应商甲公司，XX 预算"
+    expected:
+      form_type: PURCHASE
+      fields: {purchase_type: PURCHASE, item: 工具, amount: 1000, supplier: 甲公司, budget_code: XX, project_id: P-3, emergency: false, reason: null, quote_count: 0}
+      missing: []
+      submittable: false
+  - id: purchase-020
+    input: "采购服务器，预算 6000，供应商甲公司，IT 预算"
+    expected:
+      form_type: PURCHASE
+      fields: {purchase_type: PURCHASE, item: 服务器, amount: 6000, supplier: 甲公司, budget_code: IT, project_id: P-3, emergency: false, reason: null, quote_count: 0}
+      missing: []
+      submittable: false

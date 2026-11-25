@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
 from flow_agent.domain.common.enums import Severity
@@ -13,6 +14,7 @@ from flow_agent.domain.leave.schema import (
 from flow_agent.domain.meeting.schema import MeetingContext, MeetingDraft
 
 _ACTIVE = {"APPROVED", "PENDING", "SUBMITTED"}
+_TIME_HINT = re.compile(r"(\d{1,2}\s*[点:：]|上午|下午|中午|晚上)")
 
 
 def validate_meeting(draft: MeetingDraft, context: MeetingContext) -> ValidationReport:
@@ -143,7 +145,7 @@ def validate_meeting(draft: MeetingDraft, context: MeetingContext) -> Validation
             add("R-MT-06", True, "时间范围合法")
 
     # R-MT-07 项目归属
-    project = draft.project_id or context.binding.project_id
+    project = context.binding.project_id or draft.project_id
     if room is None:
         add("R-MT-07", True, "前置字段缺失，跳过项目校验")
     elif room.project_id and project and room.project_id != project:
@@ -155,6 +157,44 @@ def validate_meeting(draft: MeetingDraft, context: MeetingContext) -> Validation
         )
     else:
         add("R-MT-07", True, "项目归属合法")
+
+    # R-MT-09 会议室来源：原文没指定会议室时不得编造
+    source = (context.source_text or "").replace(" ", "")
+    mentioned = [
+        room.name for room in context.rooms if room.name.replace(" ", "") in source
+    ]
+    if not source or not context.rooms:
+        add("R-MT-09", True, "无原文/会议室目录，跳过来源校验")
+    elif draft.room_name and mentioned and draft.room_name not in mentioned:
+        add(
+            "R-MT-09",
+            False,
+            "会议室与原文不一致",
+            "room_name",
+        )
+    elif draft.room_name and not mentioned:
+        add(
+            "R-MT-09",
+            False,
+            "原文未指定会议室，不得编造",
+            "room_name",
+        )
+    else:
+        add("R-MT-09", True, "会议室有来源依据")
+
+    # R-MT-10 时间来源：原文没有时间线索时不得编造
+    source_text = context.source_text or ""
+    if not source_text or not (draft.start_time or draft.end_time):
+        add("R-MT-10", True, "无原文/无时间，跳过时间来源校验")
+    elif not _TIME_HINT.search(source_text):
+        add(
+            "R-MT-10",
+            False,
+            "原文未指定会议时间，不得编造",
+            "start_time",
+        )
+    else:
+        add("R-MT-10", True, "会议时间有来源依据")
 
     # R-MT-08 审批链
     chain: list[ApprovalNode] = []

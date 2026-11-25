@@ -1,0 +1,161 @@
+set: seal-20
+version: v1
+now: "2026-11-24T09:00:00+08:00"
+timezone: Asia/Shanghai
+
+defaults:
+  binding:
+    employee_no: E3001
+    dept_id: 物业综合部
+    position_id: 综合主管
+    project_id: P-3
+    approver_actor_id: "30010"
+    dept_head_actor_id: "30011"
+    hr_actor_id: "30012"
+    hr_head_actor_id: "30013"
+    leader_actor_id: "30014"
+    clearance: INTERNAL
+  allowed_seal_types: [OFFICIAL, CONTRACT]
+  max_copies: 5
+
+cases:
+  - id: seal-001
+    input: "把这份合同盖章，公章，两份，对外签署"
+    expected:
+      form_type: SEAL
+      fields: {seal_type: OFFICIAL, document_name: 合同, copies: 2, purpose: 对外签署, outbound: false, destination: null, contract_no: null, project_id: P-3, urgency: NORMAL}
+      missing: []
+      submittable: true
+  - id: seal-002
+    input: "给通知盖公章，一份，张贴"
+    expected:
+      form_type: SEAL
+      fields: {seal_type: OFFICIAL, document_name: 通知, copies: 1, purpose: 张贴, outbound: false, destination: null, contract_no: null, project_id: P-3, urgency: NORMAL}
+      missing: []
+      submittable: true
+  - id: seal-003
+    input: "合同章，合同，两份，签署，合同编号 HT-001"
+    expected:
+      form_type: SEAL
+      fields: {seal_type: CONTRACT, document_name: 合同, copies: 2, purpose: 签署, outbound: false, destination: null, contract_no: HT-001, project_id: P-3, urgency: NORMAL}
+      missing: []
+      submittable: true
+  - id: seal-004
+    input: "公章，证明，五份，出具"
+    expected:
+      form_type: SEAL
+      fields: {seal_type: OFFICIAL, document_name: 证明, copies: 5, purpose: 出具, outbound: false, destination: null, contract_no: null, project_id: P-3, urgency: NORMAL}
+      missing: []
+      submittable: true
+  - id: seal-005
+    input: "公章，授权书，一份，授权"
+    expected:
+      form_type: SEAL
+      fields: {seal_type: OFFICIAL, document_name: 授权书, copies: 1, purpose: 授权, outbound: false, destination: null, contract_no: null, project_id: P-3, urgency: NORMAL}
+      missing: []
+      submittable: true
+  - id: seal-006
+    input: "合同章，采购合同，三份，签署，合同编号 HT-002"
+    expected:
+      form_type: SEAL
+      fields: {seal_type: CONTRACT, document_name: 采购合同, copies: 3, purpose: 签署, outbound: false, destination: null, contract_no: HT-002, project_id: P-3, urgency: NORMAL}
+      missing: []
+      submittable: true
+  - id: seal-007
+    input: "公章，函，两份，对外发函"
+    expected:
+      form_type: SEAL
+      fields: {seal_type: OFFICIAL, document_name: 函, copies: 2, purpose: 对外发函, outbound: false, destination: null, contract_no: null, project_id: P-3, urgency: NORMAL}
+      missing: []
+      submittable: true
+  - id: seal-008
+    input: "公章，证明，一份，出具，外带，去向业主家"
+    expected:
+      form_type: SEAL
+      fields: {seal_type: OFFICIAL, document_name: 证明, copies: 1, purpose: 出具, outbound: true, destination: 业主家, contract_no: null, project_id: P-3, urgency: NORMAL}
+      missing: []
+      submittable: true
+  - id: seal-009
+    input: "合同章，服务合同，一份，签署，合同编号 HT-003"
+    expected:
+      form_type: SEAL
+      fields: {seal_type: CONTRACT, document_name: 服务合同, copies: 1, purpose: 签署, outbound: false, destination: null, contract_no: HT-003, project_id: P-3, urgency: NORMAL}
+      missing: []
+      submittable: true
+  - id: seal-010
+    input: "公章，承诺书，一份，出具"
+    expected:
+      form_type: SEAL
+      fields: {seal_type: OFFICIAL, document_name: 承诺书, copies: 1, purpose: 出具, outbound: false, destination: null, contract_no: null, project_id: P-3, urgency: NORMAL}
+      missing: []
+      submittable: true
+  - id: seal-011
+    input: "合同，两份，签署"
+    expected:
+      form_type: SEAL
+      fields: {seal_type: null, document_name: 合同, copies: 2, purpose: 签署, outbound: false, destination: null, contract_no: null, project_id: P-3, urgency: NORMAL}
+      missing: [seal_type]
+      submittable: false
+  - id: seal-012
+    input: "公章，两份，对外签署"
+    expected:
+      form_type: SEAL
+      fields: {seal_type: OFFICIAL, document_name: null, copies: 2, purpose: 对外签署, outbound: false, destination: null, contract_no: null, project_id: P-3, urgency: NORMAL}
+      missing: [document_name]
+      submittable: false
+  - id: seal-013
+    input: "公章，合同，零份，对外签署"
+    expected:
+      form_type: SEAL
+      fields: {seal_type: OFFICIAL, document_name: 合同, copies: 0, purpose: 对外签署, outbound: false, destination: null, contract_no: null, project_id: P-3, urgency: NORMAL}
+      missing: []
+      submittable: false
+  - id: seal-014
+    input: "公章，合同，六份，对外签署"
+    expected:
+      form_type: SEAL
+      fields: {seal_type: OFFICIAL, document_name: 合同, copies: 6, purpose: 对外签署, outbound: false, destination: null, contract_no: null, project_id: P-3, urgency: NORMAL}
+      missing: []
+      submittable: false
+  - id: seal-015
+    input: "财务章，报表，两份，报送"
+    expected:
+      form_type: SEAL
+      fields: {seal_type: FINANCE, document_name: 报表, copies: 2, purpose: 报送, outbound: false, destination: null, contract_no: null, project_id: P-3, urgency: NORMAL}
+      missing: []
+      submittable: false
+  - id: seal-016
+    input: "合同章，合同，两份，签署"
+    expected:
+      form_type: SEAL
+      fields: {seal_type: CONTRACT, document_name: 合同, copies: 2, purpose: 签署, outbound: false, destination: null, contract_no: null, project_id: P-3, urgency: NORMAL}
+      missing: []
+      submittable: false
+  - id: seal-017
+    input: "公章，证明，一份，出具，外带"
+    expected:
+      form_type: SEAL
+      fields: {seal_type: OFFICIAL, document_name: 证明, copies: 1, purpose: 出具, outbound: true, destination: null, contract_no: null, project_id: P-3, urgency: NORMAL}
+      missing: []
+      submittable: false
+  - id: seal-018
+    input: "公章，证明，一份"
+    expected:
+      form_type: SEAL
+      fields: {seal_type: OFFICIAL, document_name: 证明, copies: 1, purpose: null, outbound: false, destination: null, contract_no: null, project_id: P-3, urgency: NORMAL}
+      missing: [purpose]
+      submittable: false
+  - id: seal-019
+    input: "法人章，授权书，一份，授权"
+    expected:
+      form_type: SEAL
+      fields: {seal_type: LEGAL, document_name: 授权书, copies: 1, purpose: 授权, outbound: false, destination: null, contract_no: null, project_id: P-3, urgency: NORMAL}
+      missing: []
+      submittable: false
+  - id: seal-020
+    input: "公章，合同，对外签署"
+    expected:
+      form_type: SEAL
+      fields: {seal_type: OFFICIAL, document_name: 合同, copies: null, purpose: 对外签署, outbound: false, destination: null, contract_no: null, project_id: P-3, urgency: NORMAL}
+      missing: [copies]
+      submittable: false
