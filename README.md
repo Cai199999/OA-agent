@@ -119,6 +119,7 @@ H1/H2/H3 已实现，H4 已完成（2026-11-25，77/77 + 26/26 + 101/101），�
 | [`docs/eval/2026-11-25-notification-center.md`](docs/eval/2026-11-25-notification-center.md) | 底座站内通知、未读/已读、SSE 推送与 OA 接入 |
 | [`docs/eval/2026-11-25-production-hardening.md`](docs/eval/2026-11-25-production-hardening.md) | P0 生产化加固：签名身份、任务持久化、Outbox 重试、限流、指标 |
 | [`docs/eval/2026-11-25-attachments-load-security.md`](docs/eval/2026-11-25-attachments-load-security.md) | MinIO 附件、24 项安全测试、本机压测基线 |
+| [`docs/eval/2026-11-25-chat-attachment-flow.md`](docs/eval/2026-11-25-chat-attachment-flow.md) | 对话框附件、主 Agent 解析/路由、子 Agent 处理与结构化验收 |
 | [`docs/10-上线检查清单.md`](docs/10-上线检查清单.md) | P0 加固、生产必配、启动/备份/回滚、上线门禁 |
 | [`docs/11-求职数字故事.md`](docs/11-求职数字故事.md) | 简历/面试用数字、故事线、追问回答、数字证据表 |
 | [`docs/adr/0001-底座冻结与零改动接入.md`](docs/adr/0001-底座冻结与零改动接入.md) | 初版冻结决策（部分被 ADR 0002 取代） |
