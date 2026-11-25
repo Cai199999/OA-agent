@@ -372,3 +372,109 @@ def test_reversed_dates_blocked() -> None:
     )
     assert "R-LV-02" in failed(report)
     assert "R-LV-03" in failed(report)
+
+
+def test_date_evidence_blocks_hallucination() -> None:
+    report = validate_leave(
+        draft(),
+        context(source_text="请三天年假"),
+    )
+    assert "R-LV-14" in failed(report)
+
+
+def test_date_evidence_allows_relative_expression() -> None:
+    report = validate_leave(
+        draft(),
+        context(source_text="下周三请两天年假"),
+    )
+    assert "R-LV-14" not in failed(report)
+
+
+def test_half_day_evidence_blocks_guessed_period() -> None:
+    report = validate_leave(
+        draft(
+            start_date=date(2026, 12, 2),
+            end_date=date(2026, 12, 2),
+            start_period=DayPeriod.AM,
+            end_period=DayPeriod.AM,
+            duration_days=Decimal("0.5"),
+        ),
+        context(source_text="下周三请半天年假"),
+    )
+    assert "R-LV-15" in failed(report)
+
+
+def test_half_day_evidence_allows_explicit_period() -> None:
+    report = validate_leave(
+        draft(
+            start_date=date(2026, 11, 25),
+            end_date=date(2026, 11, 25),
+            start_period=DayPeriod.AM,
+            end_period=DayPeriod.AM,
+            duration_days=Decimal("0.5"),
+        ),
+        context(source_text="明天上午请半天年假"),
+    )
+    assert "R-LV-15" not in failed(report)
+
+
+def test_retroactive_evidence_blocks_guess() -> None:
+    report = validate_leave(
+        draft(
+            start_date=date(2026, 11, 20),
+            end_date=date(2026, 11, 20),
+            duration_days=Decimal("1"),
+            retroactive=True,
+            reason="补请",
+        ),
+        context(source_text="上周五请一天年假"),
+    )
+    assert "R-LV-16" in failed(report)
+
+
+def test_retroactive_evidence_allows_explicit() -> None:
+    report = validate_leave(
+        draft(
+            start_date=date(2026, 11, 20),
+            end_date=date(2026, 11, 20),
+            duration_days=Decimal("1"),
+            retroactive=True,
+            reason="补请",
+        ),
+        context(source_text="上周五请一天年假，补请"),
+    )
+    assert "R-LV-16" not in failed(report)
+
+
+def test_handover_must_come_from_directory() -> None:
+    report = validate_leave(
+        draft(
+            start_date=date(2026, 12, 2),
+            end_date=date(2026, 12, 7),
+            duration_days=Decimal("4"),
+            handover_actor_id="99999",
+        ),
+        context(
+            source_text="下周三请四天年假，交接给李四",
+            directory={"李四": "10020"},
+        ),
+    )
+    assert "R-LV-17" in failed(report)
+
+
+def test_attachments_must_be_uploaded() -> None:
+    report = validate_leave(
+        draft(
+            leave_type=LeaveType.SICK,
+            start_date=date(2026, 12, 2),
+            end_date=date(2026, 12, 4),
+            duration_days=Decimal("3"),
+            reason="发烧",
+            attachment_ids=["att-2"],
+        ),
+        context(
+            source_text="下周三请三天病假，发烧，附件已上传",
+            attachments=["att-1"],
+        ),
+    )
+    assert "R-LV-17" in failed(report)

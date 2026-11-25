@@ -81,6 +81,7 @@ def load_cases(dataset_dir: Path, set_name: str | None = None) -> list[LeaveCase
             context_data = deep_merge(defaults, item.get("context", {}))
             context_data["now"] = item.get("now", now)
             context_data["timezone"] = item.get("timezone", timezone)
+            context_data["source_text"] = item["input"]
             cases.append(
                 LeaveCase(
                     id=item["id"],

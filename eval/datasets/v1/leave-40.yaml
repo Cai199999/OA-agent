@@ -760,7 +760,7 @@ cases:
     tags: [balance, must-reject]
 
   - id: leave-036
-    input: "从下周三请到下周一，年假"
+    input: "从 12 月 2 日请到 11 月 30 日，年假"
     expected:
       form_type: LEAVE
       fields:

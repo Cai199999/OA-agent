@@ -205,6 +205,7 @@ def normalize_prediction(
     prompt_tokens: int = 0,
     completion_tokens: int = 0,
     directory: dict[str, str] | None = None,
+    source_text: str | None = None,
 ) -> Prediction:
     """把模型 JSON 规范化为稳定结构。"""
 
@@ -234,6 +235,15 @@ def normalize_prediction(
         "attachment_ids": _as_list(fields_in.get("attachment_ids")),
         "retroactive": _as_bool(fields_in.get("retroactive", False)),
     }
+    # 补请是用户原文中的显式信息：模型漏抽时，用原文补齐原因，避免误判“无原因”。
+    if (
+        fields["retroactive"]
+        and not fields["reason"]
+        and source_text
+        and "补请" in source_text
+    ):
+        fields["reason"] = "补请"
+
     return Prediction(
         form_type=form_type,
         fields=fields,
@@ -290,4 +300,5 @@ class LeaveExtractor:
             prompt_tokens=int(getattr(usage, "prompt_tokens", 0) or 0),
             completion_tokens=int(getattr(usage, "completion_tokens", 0) or 0),
             directory=case.context.directory,
+            source_text=case.input,
         )

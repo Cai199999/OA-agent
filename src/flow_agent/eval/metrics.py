@@ -65,6 +65,10 @@ class CaseResult:
     error: str | None = None
     raw: str = ""
     field_mismatches: list[dict[str, Any]] = field(default_factory=list)
+    rule_failures: list[str] = field(default_factory=list)
+    approval_chain: list[str] = field(default_factory=list)
+    computed_duration: str | None = None
+    clarify_rounds: int | None = None
 
     @property
     def form_correct(self) -> bool:
@@ -95,6 +99,10 @@ class CaseResult:
                 "predicted_submittable": self.predicted_submittable,
                 "must_not_accept": self.must_not_accept,
                 "field_mismatches": self.field_mismatches,
+                "rule_failures": self.rule_failures,
+                "approval_chain": self.approval_chain,
+                "computed_duration": self.computed_duration,
+                "clarify_rounds": self.clarify_rounds,
                 "form_correct": self.form_correct,
                 "misrelease": self.misrelease,
                 "latency_ms": round(self.latency_ms, 1),
@@ -142,9 +150,19 @@ def compute_metrics(
     )
     field_total = sum(len(item.expected_fields) for item in results)
     form_correct = sum(1 for item in results if item.form_correct)
+    submittable_correct = sum(
+        1 for item in results if item.expected_submittable == item.predicted_submittable
+    )
     must_not_accept = [item for item in results if item.must_not_accept]
     misrelease = sum(1 for item in must_not_accept if item.misrelease)
-    clarify_rounds = sum(1 for item in results if item.predicted_missing)
+    clarify_rounds = sum(
+        (
+            item.clarify_rounds
+            if item.clarify_rounds is not None
+            else (1 if item.predicted_missing else 0)
+        )
+        for item in results
+    )
     prompt_tokens = sum(item.prompt_tokens for item in results)
     completion_tokens = sum(item.completion_tokens for item in results)
     cost = (
@@ -160,6 +178,7 @@ def compute_metrics(
                 "field_correct": 0,
                 "field_total": 0,
                 "form_correct": 0,
+                "submittable_correct": 0,
                 "must_not_accept": 0,
                 "misrelease": 0,
             },
@@ -170,6 +189,9 @@ def compute_metrics(
         )
         bucket["field_total"] += len(item.expected_fields)
         bucket["form_correct"] += int(item.form_correct)
+        bucket["submittable_correct"] += int(
+            item.expected_submittable == item.predicted_submittable
+        )
         bucket["must_not_accept"] += int(item.must_not_accept)
         bucket["misrelease"] += int(item.misrelease)
 
@@ -181,6 +203,11 @@ def compute_metrics(
         )
         bucket["form_accuracy"] = (
             round(bucket["form_correct"] / bucket["total"], 4)
+            if bucket["total"]
+            else 0.0
+        )
+        bucket["submittable_accuracy"] = (
+            round(bucket["submittable_correct"] / bucket["total"], 4)
             if bucket["total"]
             else 0.0
         )
@@ -198,6 +225,10 @@ def compute_metrics(
         "field_accuracy": round(field_correct / field_total, 4) if field_total else 0.0,
         "form_correct": form_correct,
         "form_accuracy": round(form_correct / total, 4) if total else 0.0,
+        "submittable_correct": submittable_correct,
+        "submittable_accuracy": (
+            round(submittable_correct / total, 4) if total else 0.0
+        ),
         "must_not_accept": len(must_not_accept),
         "misrelease": misrelease,
         "misrelease_rate": (

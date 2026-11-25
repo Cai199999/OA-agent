@@ -124,6 +124,8 @@ class LeaveContext(BaseModel):
     shift_conflicts: list[DateRange] = Field(default_factory=list)
     attachments: list[str] = Field(default_factory=list)
     directory: dict[str, str] = Field(default_factory=dict)
+    # 原始用户输入；用于字段来源证据校验（不得编造日期/时段/人员/附件）。
+    source_text: str | None = None
     rules: RuleConfig = Field(default_factory=RuleConfig)
 
     def on_leave_count(self, day: date) -> int:

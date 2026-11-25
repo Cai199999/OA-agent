@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -20,6 +21,13 @@ from flow_agent.domain.leave.schema import (
 )
 
 _ACTIVE_STATUSES = {"APPROVED", "PENDING", "SUBMITTED"}
+_DATE_HINT = re.compile(
+    r"(今天|明天|后天|昨天|前天|上周|本周|下周|这周|周[一二三四五六日天]|"
+    r"星期[一二三四五六日天]|下个月|本月|这个月|月底|月初|"
+    r"\d{1,2}\s*月|\d{1,2}\s*[号日]|\d{4}-\d{1,2}-\d{1,2})"
+)
+_AM_PM_HINT = re.compile(r"(上午|下午|早上|晚上|清晨|午前|午后)")
+_RETRO_HINT = re.compile(r"(补请|补报|补卡|补登|补录|补)")
 
 
 def _outcome(
@@ -447,6 +455,79 @@ def validate_leave(
             )
         else:
             add("R-LV-13", Severity.BLOCK, True, "无排班冲突")
+
+    # R-LV-14 日期来源证据：输入没有任何日期线索时，不得编造日期
+    if not context.source_text:
+        add("R-LV-14", Severity.BLOCK, True, "无原始输入，跳过日期证据校验")
+    elif (draft.start_date or draft.end_date) and not _DATE_HINT.search(
+        context.source_text
+    ):
+        add(
+            "R-LV-14",
+            Severity.BLOCK,
+            False,
+            "输入没有日期依据，不得编造日期",
+            field="start_date",
+        )
+    else:
+        add("R-LV-14", Severity.BLOCK, True, "日期有来源依据")
+
+    # R-LV-15 半天时段证据：说了半天但没说上午/下午时，不得替用户选
+    if not context.source_text or draft.duration_days != Decimal("0.5"):
+        add("R-LV-15", Severity.BLOCK, True, "不触发半天时段证据校验")
+    elif "半天" in context.source_text and not _AM_PM_HINT.search(context.source_text):
+        add(
+            "R-LV-15",
+            Severity.BLOCK,
+            False,
+            "半天必须明确上午或下午，不得猜",
+            field="start_period",
+        )
+    else:
+        add("R-LV-15", Severity.BLOCK, True, "半天时段有来源依据")
+
+    # R-LV-16 补请来源证据：retroactive 必须有“补请/补报”等依据
+    if not context.source_text or not draft.retroactive:
+        add("R-LV-16", Severity.BLOCK, True, "不触发补请证据校验")
+    elif not _RETRO_HINT.search(context.source_text):
+        add(
+            "R-LV-16",
+            Severity.BLOCK,
+            False,
+            "输入没有补请依据，不得标记补请",
+            field="retroactive",
+        )
+    else:
+        add("R-LV-16", Severity.BLOCK, True, "补请有来源依据")
+
+    # R-LV-17 人员/附件来源：只能来自目录与已上传附件
+    has_evidence_sources = bool(
+        context.source_text or context.attachments or context.directory
+    )
+    unknown_handover = bool(
+        draft.handover_actor_id
+        and context.directory
+        and draft.handover_actor_id not in context.directory.values()
+    )
+    unknown_attachments = [
+        item
+        for item in draft.attachment_ids
+        if has_evidence_sources and item not in context.attachments
+    ]
+    if not has_evidence_sources:
+        add("R-LV-17", Severity.BLOCK, True, "无来源上下文，跳过人员/附件校验")
+    elif unknown_handover or unknown_attachments:
+        add(
+            "R-LV-17",
+            Severity.BLOCK,
+            False,
+            "交接人或附件来源不明："
+            + ("交接人 " if unknown_handover else "")
+            + (",".join(unknown_attachments) if unknown_attachments else ""),
+            field="handover_actor_id" if unknown_handover else "attachment_ids",
+        )
+    else:
+        add("R-LV-17", Severity.BLOCK, True, "人员/附件来源合法")
 
     computed = None
     if draft.start_date and draft.end_date:
