@@ -11,7 +11,7 @@ import argparse
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import fields
+from dataclasses import fields, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -25,6 +25,8 @@ from flow_agent.eval.dataset import LeaveCase, load_cases
 from flow_agent.eval.metrics import CaseResult, compare_fields, compute_metrics
 from flow_agent.eval.report import render_bad_cases, render_report
 from flow_agent.extraction.leave import LeaveExtractor
+from flow_agent.extraction.postprocess import postprocess_prediction
+from flow_agent.generation.clarify import blocking_fields
 from flow_agent.generation.graph import LeaveGraph
 
 
@@ -51,9 +53,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--limit", type=int, default=None, help="只跑前 N 条，用于冒烟")
     parser.add_argument(
         "--mode",
-        choices=("r0", "r1", "r2"),
+        choices=("r0", "r1", "r2", "r3"),
         default="r0",
-        help="r0=纯模型基线；r1=模型+约束层；r2=LangGraph+追问模拟",
+        help="r0=纯模型；r1=模型+规则；r2=LangGraph+追问；r3=配置/日期归一化",
     )
     parser.add_argument(
         "--report-only",
@@ -105,14 +107,17 @@ def _run_case(
             )
         else:
             prediction = extractor.extract(case)
+            if mode == "r3":
+                prediction = postprocess_prediction(prediction, case)
             prompt_tokens = prediction.prompt_tokens
             completion_tokens = prediction.completion_tokens
             predicted_submittable = prediction.submittable
             rule_failures = []
             approval_chain = []
             computed_duration = None
-            if mode == "r1":
-                report = validate_leave(LeaveDraft(**prediction.fields), case.context)
+            if mode in {"r1", "r3"}:
+                draft = LeaveDraft(**prediction.fields)
+                report = validate_leave(draft, case.context)
                 predicted_submittable = report.submittable
                 rule_failures = sorted(report.failed_codes)
                 approval_chain = [node.role for node in report.approval_chain]
@@ -121,6 +126,13 @@ def _run_case(
                     if report.computed_duration is not None
                     else None
                 )
+                if mode == "r3":
+                    prediction = replace(
+                        prediction,
+                        missing_fields=(
+                            blocking_fields(report, draft) if report.blocking else []
+                        ),
+                    )
 
         mismatches = compare_fields(case.expected.fields, prediction.fields)
         return CaseResult(

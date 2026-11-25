@@ -4,9 +4,9 @@
 
 > 非结构化输入 → 结构化单据 → 硬规则校验 → 缺失追问 → 人工确认 → 落库 → 字段级证据 → 回放评测。
 
-当前状态：**S2 完成（2026-11-25）**。底座 `base-v1.1-2026-11-24` 已冻结；范围与边界已冻结（`docs/09`）；S0 骨架、S1 请假规则与 40 条用例、R1 规则门禁、R2 LangGraph 追问均已跑通。
+当前状态：**S2 + R3 完成（2026-11-25）**。底座 `base-v1.1-2026-11-24` 已冻结；范围与边界已冻结（`docs/09`）；S0 骨架、S1 请假规则与 40 条用例、R1 规则门禁、R2 LangGraph 追问、R3 配置/日期归一化均已跑通。
 
-评测：R0 误放行 **65%** → R1/R2 **0%**；R2 可提交判定 **100%**，平均追问 **0.25 轮**，字段准确率 **99.74%**。下一步 R3 提升严格准确率，然后进入 S3 持久化与证据链。
+评测：R0 误放行 **65%** → R1/R2/R3 **0%**；R3 字段准确率 **100%**、表单严格准确率 **100%**、可提交判定 **100%**、平均追问 **0.25 轮**（40 条自造集）。下一步 S3 持久化与证据链。
 
 ---
 
@@ -100,6 +100,7 @@ H1/H2/H3 已实现，H4 已完成（2026-11-25，77/77 + 26/26 + 101/101），�
 | [`docs/09-业务范围与边界.md`](docs/09-业务范围与边界.md) | P1/P2/P3 业务范围、每域深度、明确不做、协议/数据/资源边界 |
 | [`docs/eval/2026-11-25-r0.md`](docs/eval/2026-11-25-r0.md) | R0 纯模型基线：指标、坏例、R1 目标 |
 | [`docs/eval/2026-11-25-r1-r2.md`](docs/eval/2026-11-25-r1-r2.md) | R1 规则门禁 / R2 LangGraph 追问：对比、坏例、结论 |
+| [`docs/eval/2026-11-25-r3.md`](docs/eval/2026-11-25-r3.md) | R3 配置/日期归一化：满分结果、关键修复、结论 |
 | [`docs/adr/0001-底座冻结与零改动接入.md`](docs/adr/0001-底座冻结与零改动接入.md) | 初版冻结决策（部分被 ADR 0002 取代） |
 | [`docs/adr/0002-解冻与底座通用加固.md`](docs/adr/0002-解冻与底座通用加固.md) | 解冻决策、加固范围、重新冻结与验收 |
 | [`docs/adr/0003-业务范围与完整度策略.md`](docs/adr/0003-业务范围与完整度策略.md) | P1/P2/P3 范围、完整度口径、物业定位、端口调整 |
@@ -144,7 +145,8 @@ bash scripts/run-eval.sh --dry-run
 bash scripts/run-eval.sh --set leave-40 --concurrency 4 --out eval/runs/2026-11-25-r0
 bash scripts/run-eval.sh --mode r1 --set leave-40 --concurrency 4 --out eval/runs/2026-11-25-r1
 bash scripts/run-eval.sh --mode r2 --set leave-40 --concurrency 4 --out eval/runs/2026-11-25-r2
-bash scripts/run-eval.sh --report-only --out eval/runs/2026-11-25-r2
+bash scripts/run-eval.sh --mode r3 --set leave-40 --concurrency 4 --out eval/runs/2026-11-25-r3
+bash scripts/run-eval.sh --report-only --out eval/runs/2026-11-25-r3
 ```
 
-S0–S2 已验证：`pytest` 50/50、Alembic 连接 `flow_agent_db`、`/health` 与 `/ready` 均 UP；R0/R1/R2 各 40 条跑完并产出报告。
+S0–S2 + R3 已验证：`pytest` 58/58、Alembic 连接 `flow_agent_db`、`/health` 与 `/ready` 均 UP；R0/R1/R2/R3 各 40 条跑完并产出报告。

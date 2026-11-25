@@ -63,6 +63,11 @@ def render_report(meta: dict[str, Any], metrics: dict[str, Any]) -> str:
             "- R2 在 R1 基础上加入 LangGraph 追问；追问轮次由期望字段模拟回答，"
             "仅用于评测追问策略，不代表真实用户一定能答出。"
         )
+    elif meta.get("mode") == "r3":
+        lines.append(
+            "- R3 在 R1 基础上加入原文天数/日期归一化与补请证据纠正；"
+            "不改变规则层与模型调用次数。"
+        )
     elif meta.get("mode") == "r1":
         lines.append(
             "- R1 在模型抽取后接入约束层；可提交判定由规则一票否决，"

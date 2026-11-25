@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TypedDict
 
 from langgraph.graph import END, StateGraph
@@ -13,7 +14,7 @@ from flow_agent.domain.leave.rules import validate_leave
 from flow_agent.domain.leave.schema import LeaveDraft, ValidationReport
 from flow_agent.eval.dataset import LeaveCase
 from flow_agent.extraction.leave import LeaveExtractor, Prediction
-from flow_agent.generation.clarify import Question, questions_for
+from flow_agent.generation.clarify import Question, blocking_fields, questions_for
 
 
 class LeaveState(TypedDict, total=False):
@@ -57,8 +58,10 @@ class LeaveGraph:
     def _validate(self, state: LeaveState) -> dict:
         draft = LeaveDraft(**state["prediction"].fields)
         report = validate_leave(draft, state["case"].context)
+        missing = blocking_fields(report, draft) if report.blocking else []
+        prediction = replace(state["prediction"], missing_fields=missing)
         questions = questions_for(report, draft) if report.blocking else []
-        return {"report": report, "questions": questions}
+        return {"report": report, "questions": questions, "prediction": prediction}
 
     def _route(self, state: LeaveState) -> str:
         if state["report"].submittable:
