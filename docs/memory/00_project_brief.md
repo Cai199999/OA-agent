@@ -82,9 +82,16 @@
   - 空评测 CLI：`scripts/run-eval.sh --dry-run` 可用；
   - `ports/event_bus.py` 冻结 EventBus 端口（P2 outbox+Redis Stream，未来 Kafka 适配）。
 - 底座未改动；未启动 Kafka/Milvus/Neo4j；未访问真实 OA。
+- S1 已完成（2026-11-25）：
+  - 请假 Schema：`LeaveDraft`/`LeaveContext`/`WorkCalendar`/`RuleConfig`；
+  - 约束层 14 条规则（R-LV-00..13），纯函数、无 IO；
+  - `leave-40` 数据集：40 条，20 正例 / 20 负例；
+  - 规则单测 24 条，全量 `pytest` 34/34；
+  - R0 纯模型基线：字段 98.43%、表单 75.00%、误放行 65.00%、追问 0.20 轮、P95 1497.9ms、29103 token、0 错误；
+  - 报告：`docs/eval/2026-11-25-r0.md`；原始运行在 `eval/runs/2026-11-25-r0/`（gitignore）。
 
 ## 下一步
 
-1. S1：请假 Schema + 约束层纯函数 + 40 条用例 + R0 纯模型基线。
-2. S2：LangGraph 生成层 + 追问策略 + R1/R2。
-3. S2：LangGraph 生成层 + 追问策略 + R1/R2。
+1. R1：把约束层接入评测/服务链路，误放行目标 0。
+2. S2：LangGraph 生成层 + 追问策略 + R2；只问阻塞字段。
+3. S3：持久化 + 证据链 + 串行审批 + 确认。

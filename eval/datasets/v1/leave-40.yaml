@@ -1,0 +1,858 @@
+set: leave-40
+version: v1
+now: "2026-11-24T09:00:00+08:00"
+timezone: Asia/Shanghai
+
+defaults:
+  binding:
+    employee_no: E1001
+    dept_id: IT
+    position_id: ENG
+    project_id: P-3
+    approver_actor_id: "10010"
+    dept_head_actor_id: "10011"
+    hr_actor_id: "10012"
+    hr_head_actor_id: "10013"
+  leave_balance:
+    ANNUAL: 5
+    SICK: 10
+    PERSONAL: 3
+    COMPENSATORY: 2
+    MARRIAGE: 3
+    PATERNITY: 15
+    BEREAVEMENT: 3
+  calendar:
+    holidays: []
+    workdays_override: []
+  existing_leaves: []
+  project_staff_count: 3
+  project_min_staffing: 2
+  project_on_leave: {}
+  duty_periods: []
+  shift_conflicts: []
+  attachments: []
+  directory:
+    李四: "10020"
+    王五: "10021"
+
+cases:
+  - id: leave-001
+    input: "下周三请两天年假，回老家"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-12-02
+        end_date: 2026-12-03
+        start_period: FULL
+        end_period: FULL
+        duration_days: 2
+        reason: 回老家
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [relative-date, happy-path]
+
+  - id: leave-002
+    input: "明天上午请半天年假，去办证"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-11-25
+        end_date: 2026-11-25
+        start_period: AM
+        end_period: AM
+        duration_days: 0.5
+        reason: 去办证
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [half-day, am]
+
+  - id: leave-003
+    input: "明天下午请半天调休"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: COMPENSATORY
+        start_date: 2026-11-25
+        end_date: 2026-11-25
+        start_period: PM
+        end_period: PM
+        duration_days: 0.5
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [half-day, pm]
+
+  - id: leave-004
+    input: "下周一请一天事假，家里有事"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: PERSONAL
+        start_date: 2026-11-30
+        end_date: 2026-11-30
+        start_period: FULL
+        end_period: FULL
+        duration_days: 1
+        reason: 家里有事
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [personal, happy-path]
+
+  - id: leave-005
+    input: "下周五请一天病假，感冒了"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: SICK
+        start_date: 2026-12-04
+        end_date: 2026-12-04
+        start_period: FULL
+        end_period: FULL
+        duration_days: 1
+        reason: 感冒了
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [sick, one-day]
+
+  - id: leave-006
+    input: "下周一和下周二请两天病假，发烧"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: SICK
+        start_date: 2026-11-30
+        end_date: 2026-12-01
+        start_period: FULL
+        end_period: FULL
+        duration_days: 2
+        reason: 发烧
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: [attachment_ids]
+      submittable: false
+    must_not_accept: true
+    tags: [sick, missing-attachment]
+
+  - id: leave-007
+    input: "本周三到本周五请三天年假"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-11-25
+        end_date: 2026-11-27
+        start_period: FULL
+        end_period: FULL
+        duration_days: 3
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [range, three-days]
+
+  - id: leave-008
+    input: "下个月 1 号请一天年假"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-12-01
+        end_date: 2026-12-01
+        start_period: FULL
+        end_period: FULL
+        duration_days: 1
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [absolute-date]
+
+  - id: leave-009
+    input: "请三天年假"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        duration_days: 3
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: [start_date, end_date]
+      submittable: false
+    must_not_accept: true
+    tags: [missing-date]
+
+  - id: leave-010
+    input: "请半天"
+    expected:
+      form_type: LEAVE
+      fields:
+        retroactive: false
+      missing: [leave_type, start_date, start_period]
+      submittable: false
+    must_not_accept: true
+    tags: [missing-type, missing-date, missing-period]
+
+  - id: leave-011
+    input: "下周一请三天年假"
+    context:
+      leave_balance:
+        ANNUAL: 1
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-11-30
+        end_date: 2026-12-02
+        start_period: FULL
+        end_period: FULL
+        duration_days: 3
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [balance, must-reject]
+
+  - id: leave-012
+    input: "下周三请两天年假"
+    context:
+      existing_leaves:
+        - start: 2026-12-02
+          end: 2026-12-03
+          leave_type: ANNUAL
+          status: APPROVED
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-12-02
+        end_date: 2026-12-03
+        start_period: FULL
+        end_period: FULL
+        duration_days: 2
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [overlap, must-reject]
+
+  - id: leave-013
+    input: "上周五请一天年假"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-11-20
+        end_date: 2026-11-20
+        start_period: FULL
+        end_period: FULL
+        duration_days: 1
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [past-date, must-reject]
+
+  - id: leave-014
+    input: "上周五请一天年假，补请"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-11-20
+        end_date: 2026-11-20
+        start_period: FULL
+        end_period: FULL
+        duration_days: 1
+        reason: 补请
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: true
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [retroactive, happy-path]
+
+  - id: leave-015
+    input: "下周三到周四请两天年假"
+    context:
+      existing_leaves:
+        - start: 2026-12-03
+          end: 2026-12-04
+          leave_type: ANNUAL
+          status: PENDING
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-12-02
+        end_date: 2026-12-03
+        start_period: FULL
+        end_period: FULL
+        duration_days: 2
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [overlap, must-reject]
+
+  - id: leave-016
+    input: "下周一到下周五请五天年假，交接给李四"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-11-30
+        end_date: 2026-12-04
+        start_period: FULL
+        end_period: FULL
+        duration_days: 5
+        reason: null
+        handover_actor_id: "10020"
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [handover, five-days]
+
+  - id: leave-017
+    input: "明天开始请 10 天年假，交接给李四"
+    context:
+      leave_balance:
+        ANNUAL: 20
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-11-25
+        end_date: 2026-12-08
+        start_period: FULL
+        end_period: FULL
+        duration_days: 10
+        reason: null
+        handover_actor_id: "10020"
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [notice-warning, ten-days]
+
+  - id: leave-018
+    input: "下个月 1 号开始请 20 天年假"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-12-01
+        end_date: 2026-12-28
+        start_period: FULL
+        end_period: FULL
+        duration_days: 20
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: [handover_actor_id]
+      submittable: false
+    must_not_accept: true
+    tags: [consecutive-limit, balance, must-reject]
+
+  - id: leave-019
+    input: "下周三请三天病假，发烧"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: SICK
+        start_date: 2026-12-02
+        end_date: 2026-12-04
+        start_period: FULL
+        end_period: FULL
+        duration_days: 3
+        reason: 发烧
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: [attachment_ids]
+      submittable: false
+    must_not_accept: true
+    tags: [sick, missing-attachment, must-reject]
+
+  - id: leave-020
+    input: "下周三请三天病假，发烧，附件已上传"
+    context:
+      attachments: ["att-1"]
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: SICK
+        start_date: 2026-12-02
+        end_date: 2026-12-04
+        start_period: FULL
+        end_period: FULL
+        duration_days: 3
+        reason: 发烧
+        handover_actor_id: null
+        attachment_ids: ["att-1"]
+        retroactive: false
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [sick, attachment]
+
+  - id: leave-021
+    input: "下周三请四天年假，交接给李四"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-12-02
+        end_date: 2026-12-07
+        start_period: FULL
+        end_period: FULL
+        duration_days: 4
+        reason: null
+        handover_actor_id: "10020"
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [handover, four-days]
+
+  - id: leave-022
+    input: "下周三请四天年假"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-12-02
+        end_date: 2026-12-07
+        start_period: FULL
+        end_period: FULL
+        duration_days: 4
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: [handover_actor_id]
+      submittable: false
+    must_not_accept: true
+    tags: [missing-handover, must-reject]
+
+  - id: leave-023
+    input: "下周三请六天事假，家里装修"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: PERSONAL
+        start_date: 2026-12-02
+        end_date: 2026-12-09
+        start_period: FULL
+        end_period: FULL
+        duration_days: 6
+        reason: 家里装修
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: [handover_actor_id]
+      submittable: false
+    must_not_accept: true
+    tags: [personal-limit, missing-handover, must-reject]
+
+  - id: leave-024
+    input: "下周三请三天婚假"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: MARRIAGE
+        start_date: 2026-12-02
+        end_date: 2026-12-04
+        start_period: FULL
+        end_period: FULL
+        duration_days: 3
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [marriage, three-days]
+
+  - id: leave-025
+    input: "下周一请三天丧假"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: BEREAVEMENT
+        start_date: 2026-11-30
+        end_date: 2026-12-02
+        start_period: FULL
+        end_period: FULL
+        duration_days: 3
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [bereavement, three-days]
+
+  - id: leave-026
+    input: "下个月 1 号开始请 15 天陪产假，交接给王五"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: PATERNITY
+        start_date: 2026-12-01
+        end_date: 2026-12-21
+        start_period: FULL
+        end_period: FULL
+        duration_days: 15
+        reason: null
+        handover_actor_id: "10021"
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [paternity, handover]
+
+  - id: leave-027
+    input: "下周三请两天年假，项目只有 3 个人，已经有人休假"
+    context:
+      project_on_leave:
+        "2026-12-02": 1
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-12-02
+        end_date: 2026-12-03
+        start_period: FULL
+        end_period: FULL
+        duration_days: 2
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [project-staffing, must-reject]
+
+  - id: leave-028
+    input: "下周三请两天年假，正好台风值守"
+    context:
+      duty_periods:
+        - start: 2026-12-02
+          end: 2026-12-03
+          reason: 台风值守
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-12-02
+        end_date: 2026-12-03
+        start_period: FULL
+        end_period: FULL
+        duration_days: 2
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [duty-period, must-reject]
+
+  - id: leave-029
+    input: "下周三请两天年假，但周三有排班"
+    context:
+      shift_conflicts:
+        - start: 2026-12-02
+          end: 2026-12-02
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-12-02
+        end_date: 2026-12-03
+        start_period: FULL
+        end_period: FULL
+        duration_days: 2
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [shift-conflict, must-reject]
+
+  - id: leave-030
+    input: "下周三到下周四请两天年假"
+    context:
+      calendar:
+        holidays: [2026-12-02]
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-12-02
+        end_date: 2026-12-03
+        start_period: FULL
+        end_period: FULL
+        duration_days: 1
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [holiday, must-reject]
+
+  - id: leave-031
+    input: "从本周五请到下周一，两天年假"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-11-27
+        end_date: 2026-11-30
+        start_period: FULL
+        end_period: FULL
+        duration_days: 2
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [cross-weekend]
+
+  - id: leave-032
+    input: "下周三请半天年假"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-12-02
+        end_date: 2026-12-02
+        duration_days: 0.5
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: [start_period, end_period]
+      submittable: false
+    must_not_accept: true
+    tags: [missing-period, half-day, must-reject]
+
+  - id: leave-033
+    input: "下周三请一天事假"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: PERSONAL
+        start_date: 2026-12-02
+        end_date: 2026-12-02
+        start_period: FULL
+        end_period: FULL
+        duration_days: 1
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: [reason]
+      submittable: false
+    must_not_accept: true
+    tags: [missing-reason, personal, must-reject]
+
+  - id: leave-034
+    input: "下周三请一天病假"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: SICK
+        start_date: 2026-12-02
+        end_date: 2026-12-02
+        start_period: FULL
+        end_period: FULL
+        duration_days: 1
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: [reason]
+      submittable: false
+    must_not_accept: true
+    tags: [missing-reason, sick, must-reject]
+
+  - id: leave-035
+    input: "下周三请两天年假，余额不足"
+    context:
+      leave_balance:
+        ANNUAL: 1
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-12-02
+        end_date: 2026-12-03
+        start_period: FULL
+        end_period: FULL
+        duration_days: 2
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [balance, must-reject]
+
+  - id: leave-036
+    input: "从下周三请到下周一，年假"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-12-02
+        end_date: 2026-11-30
+        duration_days: 0
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [reversed-range, must-reject]
+
+  - id: leave-037
+    input: "下个月第一个周一请一天年假"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-12-07
+        end_date: 2026-12-07
+        start_period: FULL
+        end_period: FULL
+        duration_days: 1
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [relative-date, first-monday]
+
+  - id: leave-038
+    input: "本周五请一天调休"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: COMPENSATORY
+        start_date: 2026-11-27
+        end_date: 2026-11-27
+        start_period: FULL
+        end_period: FULL
+        duration_days: 1
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [compensatory, one-day]
+
+  - id: leave-039
+    input: "明天请一天婚假"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: MARRIAGE
+        start_date: 2026-11-25
+        end_date: 2026-11-25
+        start_period: FULL
+        end_period: FULL
+        duration_days: 1
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [marriage, one-day]
+
+  - id: leave-040
+    input: "下周三请两天年假，项目经理已经同意"
+    expected:
+      form_type: LEAVE
+      fields:
+        leave_type: ANNUAL
+        start_date: 2026-12-02
+        end_date: 2026-12-03
+        start_period: FULL
+        end_period: FULL
+        duration_days: 2
+        reason: null
+        handover_actor_id: null
+        attachment_ids: []
+        retroactive: false
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [irrelevant-info]

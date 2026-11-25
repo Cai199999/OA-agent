@@ -1,0 +1,86 @@
+"""评测报告渲染。"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from flow_agent.eval.metrics import CaseResult
+
+
+def render_report(meta: dict[str, Any], metrics: dict[str, Any]) -> str:
+    lines = [
+        "# flow-agent 评测报告",
+        "",
+        f"- 运行：`{meta.get('run_id', '')}`",
+        f"- 数据集：`{meta.get('dataset', '')}` / `{meta.get('set', '')}`",
+        f"- 模型：`{meta.get('model', '')}`，temperature={meta.get('temperature')}",
+        f"- 固定时间：`{meta.get('now', '')}`，seed={meta.get('seed')}",
+        f"- 用例数：{metrics['total']}，错误：{metrics['errors']}",
+        "",
+        "## 总览",
+        "",
+        "| 指标 | 值 |",
+        "|---|---:|",
+        f"| 字段准确率 | {metrics['field_accuracy']:.2%}（{metrics['field_correct']}/{metrics['field_total']}） |",
+        f"| 表单整体准确率 | {metrics['form_accuracy']:.2%}（{metrics['form_correct']}/{metrics['total']}） |",
+        f"| 误放行率 | {metrics['misrelease_rate']:.2%}（{metrics['misrelease']}/{metrics['must_not_accept']}） |",
+        f"| 平均追问轮次 | {metrics['avg_clarify_rounds']:.2f} |",
+        f"| P95 延迟 | {metrics['p95_latency_ms']:.1f} ms |",
+        f"| token | {metrics['total_tokens']}（prompt={metrics['prompt_tokens']} / completion={metrics['completion_tokens']}） |",
+        f"| 估算成本 | ¥{metrics['cost_cny']:.6f} |",
+        "",
+        "## 分域",
+        "",
+        "| 表单 | 用例 | 字段准确率 | 表单准确率 | 误放行 |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for form_type, bucket in metrics["by_form_type"].items():
+        lines.append(
+            f"| {form_type} | {bucket['total']} | {bucket['field_accuracy']:.2%} | "
+            f"{bucket['form_accuracy']:.2%} | {bucket['misrelease']}/{bucket['must_not_accept']} |"
+        )
+    lines += [
+        "",
+        "## 口径",
+        "",
+        "- **字段准确率**：预测正确字段数 / 期望字段总数（微平均）。",
+        "- **表单整体准确率**：表单类型、全部期望字段、缺失集合都一致才算对（严格口径）。",
+        "- **误放行率**：期望拒绝/追问但模型给出可提交草稿的比例，是最重要的安全指标。",
+        "- **追问轮次**：模型输出 `missing_fields` 非空记 1 轮；R0 为单轮，不代表最终交互轮次。",
+        "- R0 不使用约束层；余额、重叠、值守、在岗人数等规则失败属于预期基线缺口。",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def render_bad_cases(results: list[CaseResult], limit: int = 10) -> str:
+    bad = [
+        item
+        for item in results
+        if item.error or item.field_mismatches or item.misrelease
+    ]
+    lines = ["# 坏例墙（Top {}）".format(min(limit, len(bad))), ""]
+    if not bad:
+        lines.append("本轮没有坏例。")
+        return "\n".join(lines)
+
+    for item in bad[:limit]:
+        lines.append(f"## {item.case_id}")
+        lines.append("")
+        lines.append(f"- 输入：{item.input}")
+        lines.append(
+            f"- 期望：submittable={item.expected_submittable}，missing={item.expected_missing}"
+        )
+        lines.append(
+            f"- 预测：submittable={item.predicted_submittable}，missing={item.predicted_missing}"
+        )
+        if item.misrelease:
+            lines.append("- **误放行**：期望不可提交，模型给出可提交草稿")
+        if item.error:
+            lines.append(f"- 错误：`{item.error}`")
+        for mismatch in item.field_mismatches:
+            lines.append(
+                f"- 字段 `{mismatch['field']}`：期望 `{mismatch['expected']}`，预测 `{mismatch['predicted']}`"
+            )
+        lines.append("")
+    return "\n".join(lines)
