@@ -12,6 +12,7 @@ def render_report(meta: dict[str, Any], metrics: dict[str, Any]) -> str:
         "# flow-agent 评测报告",
         "",
         f"- 运行：`{meta.get('run_id', '')}`",
+        f"- 表单域：`{meta.get('form', 'leave')}`",
         f"- 数据集：`{meta.get('dataset', '')}` / `{meta.get('set', '')}`",
         f"- 模式：`{meta.get('mode', 'r0')}`",
         f"- 模型：`{meta.get('model', '')}`，temperature={meta.get('temperature')}",
@@ -42,6 +43,22 @@ def render_report(meta: dict[str, Any], metrics: dict[str, Any]) -> str:
             f"{bucket['form_accuracy']:.2%} | {bucket['submittable_accuracy']:.2%} | "
             f"{bucket['misrelease']}/{bucket['must_not_accept']} |"
         )
+    if metrics.get("by_field"):
+        lines += [
+            "",
+            "## 分字段",
+            "",
+            "| 字段 | 准确率 | 样本 |",
+            "|---|---:|---:|",
+        ]
+        for field, bucket in sorted(
+            metrics["by_field"].items(),
+            key=lambda item: item[1]["accuracy"],
+        ):
+            lines.append(
+                f"| `{field}` | {bucket['accuracy']:.2%} | {bucket['total']} |"
+            )
+
     lines += [
         "",
         "## 口径",

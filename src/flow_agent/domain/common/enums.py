@@ -60,3 +60,25 @@ class EvidenceSource(StrEnum):
     MODEL = "MODEL"
     RULE = "RULE"
     CONTEXT = "CONTEXT"
+    HUMAN = "HUMAN"
+
+
+class DocType(StrEnum):
+    NOTICE = "NOTICE"
+    REQUEST = "REQUEST"
+    REPORT = "REPORT"
+    LETTER = "LETTER"
+    MINUTES = "MINUTES"
+    OPINION = "OPINION"
+
+
+class SecurityLevel(StrEnum):
+    PUBLIC = "PUBLIC"
+    INTERNAL = "INTERNAL"
+    SECRET = "SECRET"
+
+
+class Urgency(StrEnum):
+    NORMAL = "NORMAL"
+    URGENT = "URGENT"
+    EMERGENCY = "EMERGENCY"

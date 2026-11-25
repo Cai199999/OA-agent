@@ -50,6 +50,14 @@ def test_draft_submit_query_approve() -> None:
     still_draft = client.get(f"/api/v1/oa/drafts/{draft_no}")
     assert still_draft.json()["data"]["status"] == "DRAFT"
 
+    edited = client.patch(
+        f"/api/v1/oa/drafts/{draft_no}",
+        json={"actorId": "10001", "edits": {"reason": "改为家里急事"}},
+    )
+    assert edited.status_code == 200
+    assert edited.json()["data"]["fields"]["reason"] == "改为家里急事"
+    assert edited.json()["data"]["edits"][0]["originalValue"] == "家里有事"
+
     submitted = client.post(
         f"/api/v1/oa/drafts/{draft_no}/submit",
         json={"clientTaskId": "api-task-1", "confirmed": True},

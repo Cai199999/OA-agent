@@ -82,6 +82,11 @@ class Request(Base):
         cascade="all, delete-orphan",
         order_by="ApprovalAction.id",
     )
+    field_edits: Mapped[list[FieldEdit]] = relationship(
+        back_populates="request",
+        cascade="all, delete-orphan",
+        order_by="FieldEdit.id",
+    )
 
 
 class RequestField(Base):
@@ -165,6 +170,22 @@ class ApprovalAction(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     request: Mapped[Request] = relationship(back_populates="approval_actions")
+
+
+class FieldEdit(Base):
+    __tablename__ = "fa_field_edit"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    request_id: Mapped[int] = mapped_column(
+        ForeignKey("fa_request.id", ondelete="CASCADE"), index=True
+    )
+    field_name: Mapped[str] = mapped_column(String(64), index=True)
+    original_value: Mapped[Any | None] = mapped_column(JSON, nullable=True)
+    edited_value: Mapped[Any | None] = mapped_column(JSON, nullable=True)
+    edited_by: Mapped[str] = mapped_column(String(64), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    request: Mapped[Request] = relationship(back_populates="field_edits")
 
 
 class AuditLog(Base):

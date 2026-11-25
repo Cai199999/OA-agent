@@ -13,8 +13,9 @@ from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 
+from flow_agent.domain.common.enums import SecurityLevel, Urgency
 from flow_agent.domain.leave.schema import WorkCalendar
-from flow_agent.eval.dataset import LeaveCase
+from flow_agent.eval.dataset import LeaveCase, MatterCase
 from flow_agent.extraction.leave import Prediction
 
 _CN_DIGITS = {
@@ -32,6 +33,7 @@ _CN_DIGITS = {
 }
 _ARABIC_DAYS = re.compile(r"(\d+(?:\.\d+)?)\s*天")
 _CHINESE_DAYS = re.compile(r"([一二两三四五六七八九十]+)\s*天")
+_TITLE_WRITE = re.compile(r"标题(?:就)?写[“\"'‘]?([^，,。”\"'’]+)")
 
 
 def parse_chinese_number(text: str) -> int | None:
@@ -122,4 +124,23 @@ def postprocess_prediction(prediction: Prediction, case: LeaveCase) -> Predictio
     elif fields.get("retroactive") and "补" not in text:
         fields["retroactive"] = False
 
+    return replace(prediction, fields=fields)
+
+
+def postprocess_matter(prediction: Prediction, case: MatterCase) -> Prediction:
+    """R3 公文归一化：显式标题、紧急程度、密级以原文为准。"""
+
+    fields = dict(prediction.fields)
+    text = case.input
+    title_match = _TITLE_WRITE.search(text)
+    if title_match:
+        fields["title"] = title_match.group(1).strip()
+    if "特急" in text:
+        fields["urgency"] = Urgency.EMERGENCY
+    elif "紧急" in text:
+        fields["urgency"] = Urgency.URGENT
+    if "秘密" in text or "机密" in text:
+        fields["security_level"] = SecurityLevel.SECRET
+    elif "公开" in text:
+        fields["security_level"] = SecurityLevel.PUBLIC
     return replace(prediction, fields=fields)

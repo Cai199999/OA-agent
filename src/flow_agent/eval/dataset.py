@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from flow_agent.domain.common.enums import FormType
 from flow_agent.domain.leave.schema import LeaveContext
+from flow_agent.domain.matter.schema import MatterContext
 
 
 class ExpectedLeave(BaseModel):
@@ -33,6 +34,24 @@ class LeaveCase(BaseModel):
     timezone: str
     context: LeaveContext
     expected: ExpectedLeave
+    must_not_accept: bool = False
+    tags: list[str] = Field(default_factory=list)
+
+
+class ExpectedMatter(BaseModel):
+    form_type: FormType = FormType.MATTER
+    fields: dict[str, Any] = Field(default_factory=dict)
+    missing: list[str] = Field(default_factory=list)
+    submittable: bool
+
+
+class MatterCase(BaseModel):
+    id: str
+    input: str
+    now: datetime
+    timezone: str
+    context: MatterContext
+    expected: ExpectedMatter
     must_not_accept: bool = False
     tags: list[str] = Field(default_factory=list)
 
@@ -90,6 +109,47 @@ def load_cases(dataset_dir: Path, set_name: str | None = None) -> list[LeaveCase
                     timezone=context_data["timezone"],
                     context=LeaveContext(**context_data),
                     expected=ExpectedLeave(**item["expected"]),
+                    must_not_accept=bool(item.get("must_not_accept", False)),
+                    tags=list(item.get("tags", [])),
+                )
+            )
+    return cases
+
+
+def load_matter_cases(
+    dataset_dir: Path, set_name: str | None = None
+) -> list[MatterCase]:
+    if set_name:
+        candidate = dataset_dir / set_name
+        if candidate.suffix not in {".yaml", ".yml"}:
+            candidate = dataset_dir / f"{set_name}.yaml"
+        paths = [candidate]
+    else:
+        paths = sorted(dataset_dir.glob("matter*.yaml"))
+    if not paths:
+        raise FileNotFoundError(f"未找到公文数据集：{dataset_dir}")
+
+    cases: list[MatterCase] = []
+    for path in paths:
+        if not path.exists():
+            raise FileNotFoundError(f"未找到数据集：{path}")
+        data = _load_yaml(path)
+        now = data.get("now")
+        timezone = data.get("timezone", "Asia/Shanghai")
+        defaults = data.get("defaults", {})
+        for item in data.get("cases", []):
+            context_data = deep_merge(defaults, item.get("context", {}))
+            context_data["now"] = item.get("now", now)
+            context_data["timezone"] = item.get("timezone", timezone)
+            context_data["source_text"] = item["input"]
+            cases.append(
+                MatterCase(
+                    id=item["id"],
+                    input=item["input"],
+                    now=context_data["now"],
+                    timezone=context_data["timezone"],
+                    context=MatterContext(**context_data),
+                    expected=ExpectedMatter(**item["expected"]),
                     must_not_accept=bool(item.get("must_not_accept", False)),
                     tags=list(item.get("tags", [])),
                 )

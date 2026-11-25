@@ -41,8 +41,18 @@ def normalize(value: Any) -> Any:
     if isinstance(value, list):
         return sorted(normalize(item) for item in value)
     if isinstance(value, str):
-        return value.strip()
+        return value.replace(" ", "").replace("　", "").strip()
     return value
+
+
+def normalize_field(key: str, value: Any) -> Any:
+    """字段级归一：标题去掉常见虚词，避免“关于…的”造成误判。"""
+
+    normalized = normalize(value)
+    if key == "title" and isinstance(normalized, str):
+        for token in ("关于", "有关", "申请", "的"):
+            normalized = normalized.replace(token, "")
+    return normalized
 
 
 @dataclass
@@ -120,7 +130,9 @@ def compare_fields(
     mismatches: list[dict[str, Any]] = []
     for key, expected_value in expected.items():
         predicted_value = predicted.get(key)
-        if normalize(expected_value) != normalize(predicted_value):
+        if normalize_field(key, expected_value) != normalize_field(
+            key, predicted_value
+        ):
             mismatches.append(
                 {
                     "field": key,
@@ -168,6 +180,20 @@ def compute_metrics(
     cost = (
         prompt_tokens / 1000.0 * input_price + completion_tokens / 1000.0 * output_price
     )
+
+    by_field: dict[str, dict[str, Any]] = {}
+    for item in results:
+        for key, expected_value in item.expected_fields.items():
+            bucket = by_field.setdefault(key, {"correct": 0, "total": 0})
+            bucket["total"] += 1
+            if item.error is None and normalize_field(
+                key, expected_value
+            ) == normalize_field(key, item.predicted_fields.get(key)):
+                bucket["correct"] += 1
+    for bucket in by_field.values():
+        bucket["accuracy"] = (
+            round(bucket["correct"] / bucket["total"], 4) if bucket["total"] else 0.0
+        )
 
     by_form: dict[str, dict[str, Any]] = {}
     for item in results:
@@ -241,4 +267,5 @@ def compute_metrics(
         "total_tokens": prompt_tokens + completion_tokens,
         "cost_cny": round(cost, 6),
         "by_form_type": by_form,
+        "by_field": by_field,
     }

@@ -36,6 +36,12 @@ def build_parser() -> argparse.ArgumentParser:
         prog="flow-eval",
         description="flow-agent 回放评测（R0 纯模型基线）",
     )
+    parser.add_argument(
+        "--form",
+        choices=("leave", "matter"),
+        default="leave",
+        help="评测域：leave 或 matter",
+    )
     parser.add_argument("--dataset", default="eval/datasets/v1", help="数据集目录")
     parser.add_argument(
         "--set", dest="dataset_set", default=None, help="只跑某个集合，如 leave-40"
@@ -200,6 +206,10 @@ def _write_outputs(
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     settings = get_settings()
+    if args.form == "matter" and not args.report_only:
+        from flow_agent.eval.matter_runner import run_matter
+
+        return run_matter(args, settings)
     dataset_dir = Path(args.dataset)
     out_dir = (
         Path(args.out)

@@ -37,6 +37,11 @@ class CancelBody(BaseModel):
     comment: str | None = None
 
 
+class EditBody(BaseModel):
+    actorId: str
+    edits: dict[str, Any]
+
+
 def get_request_service() -> RequestService:
     return RequestService()
 
@@ -56,6 +61,11 @@ def create_draft(body: DraftBody) -> dict[str, Any]:
 @router.get("/drafts/{draft_no}")
 def get_draft(draft_no: str) -> dict[str, Any]:
     return _ok(get_request_service().get(draft_no))
+
+
+@router.patch("/drafts/{draft_no}")
+def edit_draft(draft_no: str, body: EditBody) -> dict[str, Any]:
+    return _ok(get_request_service().edit_draft(draft_no, body.edits, body.actorId))
 
 
 @router.post("/drafts/{draft_no}/submit")

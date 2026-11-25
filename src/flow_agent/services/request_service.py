@@ -15,15 +15,18 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from flow_agent.common.errors import OaError
-from flow_agent.domain.common.enums import NodeStatus, RequestStatus
+from flow_agent.domain.common.enums import EvidenceSource, NodeStatus, RequestStatus
 from flow_agent.domain.leave.rules import validate_leave
 from flow_agent.domain.leave.schema import LeaveContext, LeaveDraft
 from flow_agent.persistence.db import get_session_factory
 from flow_agent.persistence.models import (
     ApprovalAction,
     AuditLog,
+    FieldEdit,
+    FieldEvidence,
     Idempotency,
     Request,
+    RequestField,
     ValidationResult,
     WorkflowNode,
     utcnow,
@@ -37,6 +40,7 @@ _LOAD_OPTIONS = (
     selectinload(Request.validations),
     selectinload(Request.workflow_nodes),
     selectinload(Request.approval_actions),
+    selectinload(Request.field_edits),
 )
 
 
@@ -96,6 +100,112 @@ class RequestService:
                 write_fields_and_evidence(session, request, draft, context, report)
                 write_validation(session, request, report)
                 self._audit(session, request, actor_id, "CREATE_DRAFT", draft_no)
+                return self._view_fresh(session, request.id)
+
+    def edit_draft(
+        self, key: str, edits: dict[str, Any], actor_id: str
+    ) -> dict[str, Any]:
+        """人工修改草稿：记录改前/改后、写 HUMAN 证据、重新校验。"""
+
+        if not edits:
+            raise OaError("NO_EDITS", "没有需要修改的字段", 400)
+        allowed = set(LeaveDraft.model_fields)
+        unknown = [field for field in edits if field not in allowed]
+        if unknown:
+            raise OaError(
+                "FIELD_NOT_EDITABLE", "不可修改字段：" + ",".join(unknown), 400
+            )
+
+        with self.session_factory() as session:
+            with session.begin():
+                request = self._get(session, key)
+                if request.applicant_actor_id != actor_id:
+                    raise OaError("FORBIDDEN", "只有申请人可以修改草稿", 403)
+                if request.status not in {
+                    RequestStatus.DRAFT.value,
+                    RequestStatus.RETURNED.value,
+                }:
+                    raise OaError(
+                        "INVALID_STATUS",
+                        f"当前状态不可修改：{request.status}",
+                        409,
+                    )
+
+                payload = dict(request.payload_json)
+                changed: list[str] = []
+                for field, value in edits.items():
+                    if payload.get(field) == value:
+                        continue
+                    changed.append(field)
+                    payload[field] = value
+                if not changed:
+                    return self._view_fresh(session, request.id)
+
+                draft = LeaveDraft.model_validate(payload)
+                context = LeaveContext.model_validate(request.context_json)
+                report = validate_leave(draft, context)
+                request.payload_json = draft.model_dump(mode="json")
+                request.request_hash = _hash(
+                    actor_id, request.payload_json, request.context_json
+                )
+                request.approval_chain_json = [
+                    node.model_dump() for node in report.approval_chain
+                ]
+
+                # RequestField 仍然保存旧值，先读出 original，再更新当前值。
+                for field in changed:
+                    row = session.execute(
+                        select(RequestField).where(
+                            RequestField.request_id == request.id,
+                            RequestField.field_name == field,
+                        )
+                    ).scalar_one_or_none()
+                    original_value = row.field_value if row is not None else None
+                    edited_value = request.payload_json.get(field)
+                    if row is None:
+                        session.add(
+                            RequestField(
+                                request_id=request.id,
+                                field_name=field,
+                                field_value=edited_value,
+                                ordinal=99,
+                            )
+                        )
+                    else:
+                        row.field_value = edited_value
+                    session.add(
+                        FieldEdit(
+                            request_id=request.id,
+                            field_name=field,
+                            original_value=original_value,
+                            edited_value=edited_value,
+                            edited_by=actor_id,
+                        )
+                    )
+                    session.add(
+                        FieldEvidence(
+                            request_id=request.id,
+                            field_name=field,
+                            source_type=EvidenceSource.HUMAN.value,
+                            source_ref=actor_id,
+                            value_text=json.dumps(edited_value, ensure_ascii=False),
+                            confidence=1.0,
+                        )
+                    )
+
+                session.execute(
+                    delete(ValidationResult).where(
+                        ValidationResult.request_id == request.id
+                    )
+                )
+                write_validation(session, request, report)
+                self._audit(
+                    session,
+                    request,
+                    actor_id,
+                    "EDIT_DRAFT",
+                    ",".join(changed),
+                )
                 return self._view_fresh(session, request.id)
 
     # ---------- 提交 ----------
@@ -476,6 +586,16 @@ class RequestService:
                     "createdAt": _iso(item.created_at),
                 }
                 for item in request.approval_actions
+            ],
+            "edits": [
+                {
+                    "fieldName": item.field_name,
+                    "originalValue": item.original_value,
+                    "editedValue": item.edited_value,
+                    "editedBy": item.edited_by,
+                    "createdAt": _iso(item.created_at),
+                }
+                for item in request.field_edits
             ],
             "createdAt": _iso(request.created_at),
             "submittedAt": _iso(request.submitted_at),

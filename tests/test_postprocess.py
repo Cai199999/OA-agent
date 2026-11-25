@@ -2,16 +2,32 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-from flow_agent.domain.common.enums import DayPeriod, FormType, LeaveType
-from flow_agent.eval.dataset import load_cases
+from flow_agent.domain.common.enums import (
+    DayPeriod,
+    FormType,
+    LeaveType,
+    SecurityLevel,
+    Urgency,
+)
+from flow_agent.eval.dataset import load_cases, load_matter_cases
 from flow_agent.extraction.leave import Prediction
-from flow_agent.extraction.postprocess import explicit_duration, postprocess_prediction
+from flow_agent.extraction.postprocess import (
+    explicit_duration,
+    postprocess_matter,
+    postprocess_prediction,
+)
 
 DATASET = Path(__file__).resolve().parents[1] / "eval" / "datasets" / "v1"
 
 
 def _case(case_id: str):
     return next(case for case in load_cases(DATASET, "leave-40") if case.id == case_id)
+
+
+def _matter_case(case_id: str):
+    return next(
+        case for case in load_matter_cases(DATASET, "matter-40") if case.id == case_id
+    )
 
 
 def _prediction(**fields) -> Prediction:
@@ -126,6 +142,34 @@ def test_retroactive_with_evidence_stays_true() -> None:
         case,
     )
     assert result.fields["retroactive"] is True
+
+
+def test_matter_title_override_from_source() -> None:
+    case = _matter_case("matter-028")
+    prediction = Prediction(
+        form_type=FormType.MATTER,
+        fields={"title": "关于停水的通知"},
+        submittable=True,
+    )
+    result = postprocess_matter(prediction, case)
+    assert result.fields["title"] == "停水"
+
+
+def test_matter_urgency_and_security_from_source() -> None:
+    emergency = postprocess_matter(
+        Prediction(form_type=FormType.MATTER, fields={"urgency": Urgency.URGENT}),
+        _matter_case("matter-013"),
+    )
+    assert emergency.fields["urgency"] == Urgency.EMERGENCY
+
+    secret = postprocess_matter(
+        Prediction(
+            form_type=FormType.MATTER,
+            fields={"security_level": SecurityLevel.INTERNAL},
+        ),
+        _matter_case("matter-032"),
+    )
+    assert secret.fields["security_level"] == SecurityLevel.SECRET
 
 
 def test_half_day_keeps_same_day() -> None:

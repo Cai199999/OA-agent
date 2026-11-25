@@ -183,6 +183,58 @@ def test_blocking_draft_cannot_submit(service: RequestService) -> None:
     assert current["requestNo"] is None
 
 
+def test_edit_draft_records_diff_and_revalidates(service: RequestService) -> None:
+    draft, context = _draft("leave-004")
+    created = service.create_draft(draft, context, "10001")
+
+    edited = service.edit_draft(
+        created["draftNo"],
+        {"reason": "改为家里急事", "handover_actor_id": "10020"},
+        "10001",
+    )
+    assert edited["fields"]["reason"] == "改为家里急事"
+    assert edited["fields"]["handover_actor_id"] == "10020"
+    assert edited["submittable"] is True
+    diff = {item["fieldName"]: item for item in edited["edits"]}
+    assert diff["reason"]["originalValue"] == "家里有事"
+    assert diff["reason"]["editedValue"] == "改为家里急事"
+    assert any(
+        item["sourceType"] == "HUMAN" and item["fieldName"] == "reason"
+        for item in edited["evidence"]
+    )
+
+    submitted = service.submit(created["draftNo"], "task-edit", confirmed=True)
+    assert submitted["fields"]["reason"] == "改为家里急事"
+
+
+def test_edit_draft_can_fix_blocking_field(service: RequestService) -> None:
+    draft, context = _draft("leave-033")
+    created = service.create_draft(draft, context, "10001")
+    assert created["submittable"] is False
+
+    edited = service.edit_draft(created["draftNo"], {"reason": "家里有事"}, "10001")
+    assert edited["submittable"] is True
+    assert "reason" in edited["fields"]
+
+
+def test_edit_draft_permissions_and_status(service: RequestService) -> None:
+    draft, context = _draft("leave-004")
+    created = service.create_draft(draft, context, "10001")
+
+    with pytest.raises(OaError) as exc:
+        service.edit_draft(created["draftNo"], {"reason": "x"}, "99999")
+    assert exc.value.code == "FORBIDDEN"
+
+    with pytest.raises(OaError) as exc:
+        service.edit_draft(created["draftNo"], {"unknown": "x"}, "10001")
+    assert exc.value.code == "FIELD_NOT_EDITABLE"
+
+    submitted = service.submit(created["draftNo"], "task-edit-2", confirmed=True)
+    with pytest.raises(OaError) as exc:
+        service.edit_draft(submitted["requestNo"], {"reason": "x"}, "10001")
+    assert exc.value.code == "INVALID_STATUS"
+
+
 def test_request_numbers_are_unique(service: RequestService) -> None:
     numbers = []
     for index in range(2):

@@ -1,0 +1,797 @@
+set: matter-40
+version: v1
+now: "2026-11-24T09:00:00+08:00"
+timezone: Asia/Shanghai
+
+defaults:
+  binding:
+    employee_no: E2001
+    dept_id: 物业综合部
+    position_id: 综合主管
+    project_id: P-3
+    approver_actor_id: "20010"
+    dept_head_actor_id: "20011"
+    hr_actor_id: "20012"
+    hr_head_actor_id: "20013"
+    leader_actor_id: "20014"
+    clearance: INTERNAL
+  directory:
+    信息中心: "30001"
+    业委会: "30002"
+    供应商甲公司: "30003"
+    项目三部: "30004"
+    公司领导: "30005"
+    财务部: "30006"
+  numbering:
+    dept_code: 物
+    seq_width: 4
+
+cases:
+  - id: matter-001
+    input: "写个请示，申请采购两台服务器，报信息中心"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: REQUEST
+        title: 关于采购两台服务器的请示
+        addressee: [信息中心]
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [request, happy-path]
+
+  - id: matter-002
+    input: "发个通知，主送 3 号楼全体业主，3 号楼周六停水，上午 9 点到 12 点"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: NOTICE
+        title: 3 号楼周六停水通知
+        addressee: [3 号楼全体业主]
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [notice, property]
+
+  - id: matter-003
+    input: "写个报告，关于 11 月电梯故障处理情况，报项目三部"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: REPORT
+        title: 关于 11 月电梯故障处理情况的报告
+        addressee: [项目三部]
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [report, happy-path]
+
+  - id: matter-004
+    input: "给业委会发个函，关于维修资金使用"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: LETTER
+        title: 关于维修资金使用的函
+        addressee: [业委会]
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [letter, property]
+
+  - id: matter-005
+    input: "整理会议纪要，主送项目三部，关于周例会"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: MINUTES
+        title: 周例会会议纪要
+        addressee: [项目三部]
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [minutes, happy-path]
+
+  - id: matter-006
+    input: "写个意见，主送项目三部，关于停车管理"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: OPINION
+        title: 关于停车管理的意见
+        addressee: [项目三部]
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [opinion, happy-path]
+
+  - id: matter-007
+    input: "写个请示，申请购买保洁用品，报项目三部"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: REQUEST
+        title: 关于购买保洁用品的请示
+        addressee: [项目三部]
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [request, property]
+
+  - id: matter-008
+    input: "发个通知，主送全体业主，台风期间注意安全"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: NOTICE
+        title: 台风期间注意安全通知
+        addressee: [全体业主]
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [notice, property]
+
+  - id: matter-009
+    input: "写个报告，报公司领导，关于季度经营情况"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: REPORT
+        title: 关于季度经营情况的报告
+        addressee: [公司领导]
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [report, leaders]
+
+  - id: matter-010
+    input: "给供应商甲公司发函，催交付"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: LETTER
+        title: 关于催交付的函
+        addressee: [供应商甲公司]
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [letter, supplier]
+
+  - id: matter-011
+    input: "写个公开通知，主送全体业主，停水"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: NOTICE
+        title: 停水通知
+        addressee: [全体业主]
+        cc: []
+        security_level: PUBLIC
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [notice, public]
+
+  - id: matter-012
+    input: "写个秘密报告，关于安全事故，报公司领导"
+    context:
+      binding:
+        clearance: SECRET
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: REPORT
+        title: 关于安全事故的报告
+        addressee: [公司领导]
+        cc: []
+        security_level: SECRET
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [report, secret, clearance-ok]
+
+  - id: matter-013
+    input: "写个特急请示，申请抢修电梯，电梯困人，报项目三部"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: REQUEST
+        title: 关于紧急抢修电梯的请示
+        addressee: [项目三部]
+        cc: []
+        security_level: INTERNAL
+        urgency: EMERGENCY
+        project_id: P-3
+        reason: 电梯困人
+        doc_number: null
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [request, emergency]
+
+  - id: matter-014
+    input: "写个紧急通知，主送全体业主，台风"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: NOTICE
+        title: 台风紧急通知
+        addressee: [全体业主]
+        cc: []
+        security_level: INTERNAL
+        urgency: URGENT
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [notice, urgent]
+
+  - id: matter-015
+    input: "写个请示，申请采购服务器，报信息中心，抄送财务部"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: REQUEST
+        title: 关于采购服务器的请示
+        addressee: [信息中心]
+        cc: [财务部]
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [request, cc]
+
+  - id: matter-016
+    input: "写个报告，主送公司领导和项目三部，关于季度经营情况"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: REPORT
+        title: 关于季度经营情况的报告
+        addressee: [公司领导, 项目三部]
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [report, multi-addressee]
+
+  - id: matter-017
+    input: "给业委会发函，关于维修资金使用，抄送项目三部"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: LETTER
+        title: 关于维修资金使用的函
+        addressee: [业委会]
+        cc: [项目三部]
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [letter, cc]
+
+  - id: matter-018
+    input: "整理周例会会议纪要，主送项目三部，抄送公司领导"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: MINUTES
+        title: 周例会会议纪要
+        addressee: [项目三部]
+        cc: [公司领导]
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [minutes, cc]
+
+  - id: matter-019
+    input: "写个意见，主送公司领导，关于停车管理"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: OPINION
+        title: 关于停车管理的意见
+        addressee: [公司领导]
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [opinion, leaders]
+
+  - id: matter-020
+    input: "发个通知，主送全体业主，台风期间注意安全"
+    context:
+      binding:
+        project_id: null
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: NOTICE
+        title: 台风期间注意安全通知
+        addressee: [全体业主]
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: null
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: true
+    must_not_accept: false
+    tags: [notice, no-project, all-owners]
+
+  - id: matter-021
+    input: "写个请示，申请采购服务器"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: REQUEST
+        title: 关于采购服务器的请示
+        addressee: []
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: [addressee]
+      submittable: false
+    must_not_accept: true
+    tags: [request, missing-addressee]
+
+  - id: matter-022
+    input: "写个通知"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: NOTICE
+        title: null
+        addressee: []
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: [title, addressee]
+      submittable: false
+    must_not_accept: true
+    tags: [notice, missing-title]
+
+  - id: matter-023
+    input: "写个请示，申请采购两台服务器，报信息中心和项目三部"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: REQUEST
+        title: 关于采购两台服务器的请示
+        addressee: [信息中心, 项目三部]
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [request, multi-addressee, must-reject]
+
+  - id: matter-024
+    input: "写个通知，主送 3 号楼全体业主，抄送 3 号楼全体业主"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: NOTICE
+        title: 关于停水的通知
+        addressee: [3 号楼全体业主]
+        cc: [3 号楼全体业主]
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [notice, duplicate-recipient, must-reject]
+
+  - id: matter-025
+    input: "写个秘密报告，关于安全事故，报公司领导"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: REPORT
+        title: 关于安全事故的报告
+        addressee: [公司领导]
+        cc: []
+        security_level: SECRET
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [report, secret, clearance-denied, must-reject]
+
+  - id: matter-026
+    input: "写个特急请示，申请抢修电梯，报项目三部"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: REQUEST
+        title: 关于紧急抢修电梯的请示
+        addressee: [项目三部]
+        cc: []
+        security_level: INTERNAL
+        urgency: EMERGENCY
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: [reason]
+      submittable: false
+    must_not_accept: true
+    tags: [request, emergency, missing-reason, must-reject]
+
+  - id: matter-027
+    input: "写个通知，主送 3 号楼业主，停水"
+    context:
+      binding:
+        project_id: null
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: NOTICE
+        title: 3 号楼停水通知
+        addressee: [3 号楼业主]
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: null
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [notice, no-project, owner-specific, must-reject]
+
+  - id: matter-028
+    input: "写个通知，主送全体业主，标题写停水"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: NOTICE
+        title: 停水
+        addressee: [全体业主]
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [notice, short-title, must-reject]
+
+  - id: matter-029
+    input: "写个报告，关于月度总结"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: REPORT
+        title: 关于月度总结的报告
+        addressee: []
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: [addressee]
+      submittable: false
+    must_not_accept: true
+    tags: [report, missing-addressee, must-reject]
+
+  - id: matter-030
+    input: "写个报告，主送项目三部，抄送项目三部、项目三部"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: REPORT
+        title: 关于月度总结的报告
+        addressee: [项目三部]
+        cc: [项目三部, 项目三部]
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [report, duplicate-cc, must-reject]
+
+  - id: matter-031
+    input: "整理会议纪要，关于周例会"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: MINUTES
+        title: 周例会会议纪要
+        addressee: []
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: [addressee]
+      submittable: false
+    must_not_accept: true
+    tags: [minutes, missing-addressee, must-reject]
+
+  - id: matter-032
+    input: "写个秘密请示，申请采购服务器，报信息中心"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: REQUEST
+        title: 关于采购服务器的请示
+        addressee: [信息中心]
+        cc: []
+        security_level: SECRET
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [request, secret, clearance-denied, must-reject]
+
+  - id: matter-033
+    input: "写个特急通知，台风"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: NOTICE
+        title: 台风紧急通知
+        addressee: []
+        cc: []
+        security_level: INTERNAL
+        urgency: EMERGENCY
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: [addressee, reason]
+      submittable: false
+    must_not_accept: true
+    tags: [notice, emergency, missing-addressee, must-reject]
+
+  - id: matter-034
+    input: "写个秘密通知，主送 3 号楼业主，停水"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: NOTICE
+        title: 3 号楼停水通知
+        addressee: [3 号楼业主]
+        cc: []
+        security_level: SECRET
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [notice, secret, clearance-denied, must-reject]
+
+  - id: matter-035
+    input: "写个秘密函，给业委会，关于维修资金"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: LETTER
+        title: 关于维修资金使用的函
+        addressee: [业委会]
+        cc: []
+        security_level: SECRET
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [letter, secret, clearance-denied, must-reject]
+
+  - id: matter-036
+    input: "写个报告，主送项目三部，标题写报告"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: REPORT
+        title: 报告
+        addressee: [项目三部]
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [report, title-only-doctype, must-reject]
+
+  - id: matter-037
+    input: "写个请示，申请采购保洁用品"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: REQUEST
+        title: 关于采购保洁用品的请示
+        addressee: []
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: [addressee]
+      submittable: false
+    must_not_accept: true
+    tags: [request, missing-addressee, must-reject]
+
+  - id: matter-038
+    input: "写个通知，主送未知单位，停水"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: NOTICE
+        title: 停水通知
+        addressee: [未知单位]
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [notice, unknown-recipient, must-reject]
+
+  - id: matter-039
+    input: "写个请示，申请采购，报信息中心和信息中心"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: REQUEST
+        title: 关于采购的请示
+        addressee: [信息中心, 信息中心]
+        cc: []
+        security_level: INTERNAL
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [request, duplicate-addressee, must-reject]
+
+  - id: matter-040
+    input: "写个秘密通知，主送全体业主，停水"
+    expected:
+      form_type: MATTER
+      fields:
+        doc_type: NOTICE
+        title: 停水通知
+        addressee: [全体业主]
+        cc: []
+        security_level: SECRET
+        urgency: NORMAL
+        project_id: P-3
+        reason: null
+        doc_number: null
+      missing: []
+      submittable: false
+    must_not_accept: true
+    tags: [notice, secret, clearance-denied, must-reject]

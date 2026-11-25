@@ -4,11 +4,13 @@
 
 > 非结构化输入 → 结构化单据 → 硬规则校验 → 缺失追问 → 人工确认 → 落库 → 字段级证据 → 回放评测。
 
-当前状态：**S3 + R3 完成（2026-11-25）**。底座 `base-v1.1-2026-11-24` 已冻结；范围与边界已冻结（`docs/09`）；S0 骨架、S1 请假规则与 40 条用例、R1 规则门禁、R2 LangGraph 追问、R3 配置/日期归一化、S3 持久化与审批链均已跑通。
+当前状态：**S4 完成（2026-11-25）**。底座 `base-v1.1-2026-11-24` 已冻结；范围与边界已冻结（`docs/09`）；S0 骨架、S1 请假域、R1/R2/R3 迭代、S3 持久化与审批链、S4 公文/事项域均已跑通。
 
-评测：R0 误放行 **65%** → R1/R2/R3 **0%**；R3 字段准确率 **100%**、表单严格准确率 **100%**、可提交判定 **100%**、平均追问 **0.25 轮**（40 条自造集）。
+评测：
+- 请假 `leave-40`：R3 字段 **100%**、表单严格 **100%**、误放行 **0%**、追问 **0.25 轮**。
+- 公文 `matter-40`：R3 字段 **95.56%**、文种 **100%**、误放行 **0%**、编号单测 **100%**。
 
-S3：`flow_agent_db` 已建 10 张表；确认前不落库；字段/证据 17/17；串行审批、退回重提、幂等、审计均已验证。下一步 S4 公文/事项域。
+S3/S4：`flow_agent_db` 已建 11 张表（含 `fa_field_edit`）；确认前不落库；字段/证据 17/17；串行审批、退回重提、幂等、审计、人工修改 diff 均已验证。下一步 S5 底座接入。
 
 ---
 
@@ -103,6 +105,7 @@ H1/H2/H3 已实现，H4 已完成（2026-11-25，77/77 + 26/26 + 101/101），�
 | [`docs/eval/2026-11-25-r0.md`](docs/eval/2026-11-25-r0.md) | R0 纯模型基线：指标、坏例、R1 目标 |
 | [`docs/eval/2026-11-25-r1-r2.md`](docs/eval/2026-11-25-r1-r2.md) | R1 规则门禁 / R2 LangGraph 追问：对比、坏例、结论 |
 | [`docs/eval/2026-11-25-r3.md`](docs/eval/2026-11-25-r3.md) | R3 配置/日期归一化：满分结果、关键修复、结论 |
+| [`docs/eval/2026-11-25-matter-r0-r3.md`](docs/eval/2026-11-25-matter-r0-r3.md) | 公文/事项 R0→R3：指标、规则、剩余问题 |
 | [`docs/adr/0001-底座冻结与零改动接入.md`](docs/adr/0001-底座冻结与零改动接入.md) | 初版冻结决策（部分被 ADR 0002 取代） |
 | [`docs/adr/0002-解冻与底座通用加固.md`](docs/adr/0002-解冻与底座通用加固.md) | 解冻决策、加固范围、重新冻结与验收 |
 | [`docs/adr/0003-业务范围与完整度策略.md`](docs/adr/0003-业务范围与完整度策略.md) | P1/P2/P3 范围、完整度口径、物业定位、端口调整 |
@@ -148,10 +151,11 @@ bash scripts/run-eval.sh --set leave-40 --concurrency 4 --out eval/runs/2026-11-
 bash scripts/run-eval.sh --mode r1 --set leave-40 --concurrency 4 --out eval/runs/2026-11-25-r1
 bash scripts/run-eval.sh --mode r2 --set leave-40 --concurrency 4 --out eval/runs/2026-11-25-r2
 bash scripts/run-eval.sh --mode r3 --set leave-40 --concurrency 4 --out eval/runs/2026-11-25-r3
-bash scripts/run-eval.sh --report-only --out eval/runs/2026-11-25-r3
+bash scripts/run-eval.sh --form matter --mode r3 --set matter-40 --concurrency 4 --out eval/runs/2026-11-25-matter-r3
+bash scripts/run-eval.sh --report-only --out eval/runs/2026-11-25-matter-r3
 ```
 
-S0–S3 + R3 已验证：`pytest` 72/72、Alembic 迁移 `flow_agent_db` 到 10 张业务表、`/health` 与 `/ready` 均 UP；R0/R1/R2/R3 各 40 条跑完并产出报告；S3 HTTP 草稿→提交→审批冒烟通过。
+S0–S4 已验证：`pytest` 96/96、Alembic 迁移 `flow_agent_db` 到 11 张业务表、`/health` 与 `/ready` 均 UP；请假 R0/R1/R2/R3 与公文 R0/R1/R3 各 40 条跑完并产出报告；S3 HTTP 草稿→提交→审批→人工修改 diff 冒烟通过。
 
 内部 OA API（S3，S5 再接 Canonical v1）：
 
@@ -160,4 +164,6 @@ curl -s http://127.0.0.1:8810/api/v1/oa/drafts -H 'Content-Type: application/jso
 curl -s -X POST http://127.0.0.1:8810/api/v1/oa/drafts/<draftNo>/submit \
   -H 'Content-Type: application/json' -d '{"clientTaskId":"demo-1","confirmed":true}'
 curl -s http://127.0.0.1:8810/api/v1/oa/todos?actorId=10010
+curl -s -X PATCH http://127.0.0.1:8810/api/v1/oa/drafts/<draftNo> \
+  -H 'Content-Type: application/json' -d '{"actorId":"10001","edits":{"reason":"改为家里急事"}}'
 ```

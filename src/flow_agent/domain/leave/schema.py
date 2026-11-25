@@ -10,7 +10,12 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
-from flow_agent.domain.common.enums import DayPeriod, LeaveType, Severity
+from flow_agent.domain.common.enums import (
+    DayPeriod,
+    LeaveType,
+    SecurityLevel,
+    Severity,
+)
 
 
 class EmployeeBinding(BaseModel):
@@ -24,6 +29,8 @@ class EmployeeBinding(BaseModel):
     dept_head_actor_id: str | None = None
     hr_actor_id: str | None = None
     hr_head_actor_id: str | None = None
+    leader_actor_id: str | None = None
+    clearance: SecurityLevel = SecurityLevel.INTERNAL
 
 
 class DateRange(BaseModel):
