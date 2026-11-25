@@ -180,7 +180,17 @@
   - 预览页不显示字段证据；
   - 报告 `docs/eval/2026-11-25-preview-ui.md`；测试 133/133。
 
+- 层级账号矩阵已完成（2026-11-25）：
+  - `fa_user_binding`（迁移 `9c1a7d2e4b60`）承载 actorId → 工号/部门/项目/岗位/密级/审批人/业务角色；
+  - `IdentityService` 幂等补种 11 个层级身份，七个单据域不再硬编码上下文；
+  - 底座新增 `senior/contractor/supervisor` 账号，动态 Agent 调用透传真实角色与租户；
+  - OA 仍忽略 `X-Actor-Roles`，只用 actorId 查本地绑定，避免底座角色提权；
+  - `/workbench` 工作台支持切换身份、待办审批、A4 预览；
+  - 验证：worker 发起 → 高级员工 `20002` 审批通过；base senior 聊天生成的 OA 草稿 applicant 为 `20002`；
+  - OA `pytest` 137/137，底座 `mvn test` 77/77；
+  - 报告 `docs/eval/2026-11-25-identity-matrix.md`。
+
 ## 下一步
 
 1. S9：演示脚本、总报告、面试材料。
-2. 可选：底座 UI 内嵌预览按钮、Redis Stream 适配、Milvus/Neo4j 演示。 
+2. 可选：签名身份断言（HMAC/JWT）、Redis Stream 适配、Milvus/Neo4j 演示。 

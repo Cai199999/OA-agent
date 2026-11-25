@@ -225,6 +225,30 @@ class NumberSeq(Base):
     )
 
 
+class UserBinding(Base):
+    __tablename__ = "fa_user_binding"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    actor_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    employee_no: Mapped[str] = mapped_column(String(64))
+    display_name: Mapped[str] = mapped_column(String(64))
+    dept_id: Mapped[str] = mapped_column(String(64))
+    project_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    position_id: Mapped[str] = mapped_column(String(64))
+    approver_actor_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    dept_head_actor_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    hr_actor_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    hr_head_actor_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    leader_actor_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    clearance: Mapped[str] = mapped_column(String(16), default="INTERNAL")
+    business_roles_json: Mapped[list[str]] = mapped_column(JSON, default=list)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utcnow, onupdate=utcnow
+    )
+
+
 class OutboxEvent(Base):
     __tablename__ = "fa_outbox_event"
 

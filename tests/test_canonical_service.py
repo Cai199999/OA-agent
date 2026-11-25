@@ -205,7 +205,8 @@ def test_draft_submit_confirm_and_query(service: CanonicalService) -> None:
     assert queried["status"] == "SUCCEEDED"
     assert queried["output"]["requestNo"] == request_no
 
-    todos = service.execute("oa.workflow.todo", {}, "10010")
+    approver = service.identity.employee_binding("10001").approver_actor_id
+    todos = service.execute("oa.workflow.todo", {}, approver)
     assert todos["status"] == "SUCCEEDED"
     assert len(todos["output"]["items"]) == 1
 

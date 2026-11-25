@@ -24,7 +24,7 @@ from flow_agent.domain.common.enums import (
     SealType,
 )
 from flow_agent.domain.leave.rules import validate_leave
-from flow_agent.domain.leave.schema import EmployeeBinding, LeaveContext, LeaveDraft
+from flow_agent.domain.leave.schema import LeaveContext, LeaveDraft
 from flow_agent.domain.matter.rules import blocking_fields as matter_blocking_fields
 from flow_agent.domain.matter.rules import validate_matter
 from flow_agent.domain.matter.schema import MatterContext, MatterDraft, MatterNumbering
@@ -54,6 +54,7 @@ from flow_agent.preview.renderer import FORM_TITLES, preview_url, summary_for
 from flow_agent.retrieval.service import RetrievalService
 from flow_agent.services.dashboard import DashboardService
 from flow_agent.services.directory import DirectoryService
+from flow_agent.services.identity import IdentityService
 from flow_agent.services.request_service import RequestService
 
 _CONFIRM_TTL_SECONDS = 600
@@ -121,8 +122,12 @@ class CanonicalService:
         p3_extractor_factory: Callable[[str], Any] | None = None,
         retrieval_service: RetrievalService | None = None,
         store: CanonicalTaskStore | None = None,
+        identity_service: IdentityService | None = None,
     ) -> None:
         self.request_service = request_service or RequestService()
+        self.identity = identity_service or IdentityService(
+            self.request_service.session_factory
+        )
         self.extractor_factory = extractor_factory or LeaveExtractor
         self.matter_extractor_factory = matter_extractor_factory or MatterExtractor
         self.p2_extractor_factory = p2_extractor_factory or (
@@ -139,7 +144,6 @@ class CanonicalService:
         self._matter_extractor: Any | None = None
         self._p2_extractors: dict[str, Any] = {}
         self._p3_extractors: dict[str, Any] = {}
-        self._bindings: dict[str, dict[str, Any]] = {}
         self._client_tasks: dict[str, str] = {}
 
     # ---------- 发现 ----------
@@ -368,7 +372,9 @@ class CanonicalService:
         text = _text_input(input_data)
         if not text:
             raise OaError("VALIDATION_ERROR", "缺少 text", 400)
-        context = _build_leave_context(actor_id, text, input_data.get("context"))
+        context = _build_leave_context(
+            self.identity, actor_id, text, input_data.get("context")
+        )
         case = LeaveCase(
             id=f"canonical-{uuid.uuid4().hex[:8]}",
             input=text,
@@ -407,6 +413,7 @@ class CanonicalService:
             "retrieval": [
                 hit.to_dict() for hit in self.retrieval.search(text, "LEAVE", context)
             ],
+            "applicant": self.identity.profile(actor_id),
         }
         task.updated_at = datetime.now(timezone.utc)
         task.add_event("SUCCEEDED", {"draftNo": view["draftNo"]})
@@ -422,7 +429,9 @@ class CanonicalService:
         text = _text_input(input_data)
         if not text:
             raise OaError("VALIDATION_ERROR", "缺少 text", 400)
-        context = _build_matter_context(actor_id, text, input_data.get("context"))
+        context = _build_matter_context(
+            self.identity, actor_id, text, input_data.get("context")
+        )
         case = MatterCase(
             id=f"canonical-matter-{uuid.uuid4().hex[:8]}",
             input=text,
@@ -459,6 +468,7 @@ class CanonicalService:
             "retrieval": [
                 hit.to_dict() for hit in self.retrieval.search(text, "MATTER", context)
             ],
+            "applicant": self.identity.profile(actor_id),
         }
         task.updated_at = datetime.now(timezone.utc)
         task.add_event("SUCCEEDED", {"formType": "MATTER", "draftNo": view["draftNo"]})
@@ -476,7 +486,7 @@ class CanonicalService:
         if not text:
             raise OaError("VALIDATION_ERROR", "缺少 text", 400)
         context = _build_p2_context(
-            domain_key, actor_id, text, input_data.get("context")
+            self.identity, domain_key, actor_id, text, input_data.get("context")
         )
         form_type = getattr(FormType, domain_key)
         case = GenericCase(
@@ -525,6 +535,7 @@ class CanonicalService:
                 hit.to_dict()
                 for hit in self.retrieval.search(text, domain_key, context)
             ],
+            "applicant": self.identity.profile(actor_id),
         }
         task.updated_at = datetime.now(timezone.utc)
         task.add_event(
@@ -540,7 +551,9 @@ class CanonicalService:
         client_task_id: str | None,
         trace_id: str | None,
     ) -> CanonicalTask:
-        context = _build_p3_context(domain_key, actor_id, input_data.get("context"))
+        context = _build_p3_context(
+            self.identity, domain_key, actor_id, input_data.get("context")
+        )
         draft_model, validator = {
             "NOTICE": (NoticeDraft, validate_notice),
             "ARCHIVE": (ArchiveDraft, validate_archive),
@@ -596,6 +609,7 @@ class CanonicalService:
                 hit.to_dict()
                 for hit in self.retrieval.search(text or "", domain_key, context)
             ],
+            "applicant": self.identity.profile(actor_id),
         }
         task.updated_at = datetime.now(timezone.utc)
         task.add_event(
@@ -829,7 +843,7 @@ class CanonicalService:
     ) -> CanonicalTask:
         task = self._task(actor_id)
         task.status = "SUCCEEDED"
-        task.output = self._bindings.get(actor_id, _default_profile(actor_id))
+        task.output = self.identity.profile(actor_id)
         task.updated_at = datetime.now(timezone.utc)
         task.add_event("SUCCEEDED", {})
         return task
@@ -841,8 +855,7 @@ class CanonicalService:
         client_task_id: str | None,
         trace_id: str | None,
     ) -> CanonicalTask:
-        profile = {**_default_profile(actor_id), **input_data, "actorId": actor_id}
-        self._bindings[actor_id] = profile
+        profile = self.identity.bind(actor_id, input_data)
         task = self._task(actor_id)
         task.status = "SUCCEEDED"
         task.output = profile
@@ -1013,22 +1026,11 @@ def _text_input(input_data: dict[str, Any]) -> str | None:
 
 
 def _build_leave_context(
-    actor_id: str, text: str, context_payload: Any
+    identity: IdentityService, actor_id: str, text: str, context_payload: Any
 ) -> LeaveContext:
     if isinstance(context_payload, dict):
         return LeaveContext.model_validate(context_payload)
-    binding = EmployeeBinding(
-        employee_no=actor_id,
-        dept_id="物业综合部",
-        position_id="综合主管",
-        project_id="P-3",
-        approver_actor_id="10010",
-        dept_head_actor_id="10011",
-        hr_actor_id="10012",
-        hr_head_actor_id="10013",
-        leader_actor_id="10014",
-        clearance=SecurityLevel.INTERNAL,
-    )
+    binding = identity.employee_binding(actor_id)
     return LeaveContext(
         now=datetime.now(timezone.utc),
         timezone="Asia/Shanghai",
@@ -1050,22 +1052,11 @@ def _build_leave_context(
 
 
 def _build_matter_context(
-    actor_id: str, text: str, context_payload: Any
+    identity: IdentityService, actor_id: str, text: str, context_payload: Any
 ) -> MatterContext:
     if isinstance(context_payload, dict):
         return MatterContext.model_validate(context_payload)
-    binding = EmployeeBinding(
-        employee_no=actor_id,
-        dept_id="物业综合部",
-        position_id="综合主管",
-        project_id="P-3",
-        approver_actor_id="20010",
-        dept_head_actor_id="20011",
-        hr_actor_id="20012",
-        hr_head_actor_id="20013",
-        leader_actor_id="20014",
-        clearance=SecurityLevel.INTERNAL,
-    )
+    binding = identity.employee_binding(actor_id)
     return MatterContext(
         now=datetime.now(timezone.utc),
         timezone="Asia/Shanghai",
@@ -1084,7 +1075,11 @@ def _build_matter_context(
 
 
 def _build_p2_context(
-    domain_key: str, actor_id: str, text: str, context_payload: Any
+    identity: IdentityService,
+    domain_key: str,
+    actor_id: str,
+    text: str,
+    context_payload: Any,
 ) -> Any:
     if isinstance(context_payload, dict):
         model = {
@@ -1093,18 +1088,7 @@ def _build_p2_context(
             "PURCHASE": PurchaseContext,
         }[domain_key]
         return model.model_validate(context_payload)
-    binding = EmployeeBinding(
-        employee_no=actor_id,
-        dept_id="物业综合部",
-        position_id="综合主管",
-        project_id="P-3",
-        approver_actor_id="30010",
-        dept_head_actor_id="30011",
-        hr_actor_id="30012",
-        hr_head_actor_id="30013",
-        leader_actor_id="30014",
-        clearance=SecurityLevel.INTERNAL,
-    )
+    binding = identity.employee_binding(actor_id)
     now = datetime.now(timezone.utc)
     if domain_key == "MEETING":
         return MeetingContext(
@@ -1147,22 +1131,16 @@ def _build_p2_context(
     )
 
 
-def _build_p3_context(domain_key: str, actor_id: str, context_payload: Any) -> Any:
+def _build_p3_context(
+    identity: IdentityService,
+    domain_key: str,
+    actor_id: str,
+    context_payload: Any,
+) -> Any:
     if isinstance(context_payload, dict):
         model = {"NOTICE": NoticeContext, "ARCHIVE": ArchiveContext}[domain_key]
         return model.model_validate(context_payload)
-    binding = EmployeeBinding(
-        employee_no=actor_id,
-        dept_id="物业综合部",
-        position_id="综合主管",
-        project_id="P-3",
-        approver_actor_id="30010",
-        dept_head_actor_id="30011",
-        hr_actor_id="30012",
-        hr_head_actor_id="30013",
-        leader_actor_id="30014",
-        clearance=SecurityLevel.INTERNAL,
-    )
+    binding = identity.employee_binding(actor_id)
     now = datetime.now(timezone.utc)
     if domain_key == "NOTICE":
         return NoticeContext(now=now, binding=binding)
@@ -1175,18 +1153,6 @@ def _confirmation_fields(fields: dict[str, Any]) -> list[dict[str, str]]:
         for key, value in fields.items()
         if value not in (None, "", [])
     ][:12]
-
-
-def _default_profile(actor_id: str) -> dict[str, Any]:
-    return {
-        "actorId": actor_id,
-        "employee_no": actor_id,
-        "display_name": f"员工{actor_id}",
-        "dept_id": "物业综合部",
-        "position_id": "综合主管",
-        "approver_actor_id": "10010",
-        "project_id": "P-3",
-    }
 
 
 def _closed_confirmation(
