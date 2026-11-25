@@ -27,3 +27,6 @@ build/
 .DS_Store
 .idea/
 .vscode/
+
+# 本地数据库备份
+backups/
