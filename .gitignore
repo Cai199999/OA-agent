@@ -30,3 +30,6 @@ build/
 
 # 本地数据库备份
 backups/
+
+# 本地附件回退目录
+data/attachments/

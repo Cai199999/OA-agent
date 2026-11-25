@@ -209,7 +209,15 @@
   - `/metrics` Prometheus 文本指标；`scripts/backup-db.sh` 只备份 `flow_agent_db`；
   - 上线清单 `docs/10-上线检查清单.md`；
   - 验证：OA `pytest` 152/152，底座 `mvn test` 82/82；任务跨重启、签名断言、工作台登录、Outbox 自动消费实测通过；
-  - 仍未做：多实例 SSE/任务、Redis Stream/Kafka、企业 SSO、组织架构同步、附件、真实 OA 对接、压测/安全/UAT。
+  - 仍未做：多实例 SSE/任务、Redis Stream/Kafka、企业 SSO、组织架构同步、真实 OA 对接、正式压测/安全/UAT。
+
+- 附件与 E2E 压测/安全测试已完成（2026-11-25）：
+  - `fa_attachment` + MinIO bucket `flow-agent`；上传/下载/元数据 API；
+  - 申请人/审批人/管理员可下载，无关人员 403；扩展名白名单、10MB 上限、文件名清洗、attachment + nosniff；
+  - A4 预览新增附件区，工作台登录态可下载；
+  - 安全 E2E 24/24（越权、缺/错令牌、exe/html、超大、路径穿越、IDOR、注入）；
+  - 本机压测（10 并发）：健康 549 RPS/P95 43ms、任务读取 100 RPS/P95 317ms、附件下载 22 RPS/P95 975ms；
+  - 报告 `docs/eval/2026-11-25-attachments-load-security.md`；OA `pytest` 157/157。
 
 - 求职数字故事已整理（2026-11-25）：
   - `docs/11-求职数字故事.md`：10 个核心数字、2 分钟主线、简历 Bullet、8 个追问、证据表；

@@ -87,6 +87,11 @@ class Request(Base):
         cascade="all, delete-orphan",
         order_by="FieldEdit.id",
     )
+    attachments: Mapped[list[Attachment]] = relationship(
+        back_populates="request",
+        cascade="all, delete-orphan",
+        order_by="Attachment.id",
+    )
 
 
 class RequestField(Base):
@@ -258,7 +263,9 @@ class CanonicalTaskRecord(Base):
     status: Mapped[str] = mapped_column(String(32), default="PENDING", index=True)
     output_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     error_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
-    confirmation_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    confirmation_json: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON, nullable=True
+    )
     confirmation_token: Mapped[str | None] = mapped_column(
         String(128), nullable=True, index=True
     )
@@ -270,6 +277,31 @@ class CanonicalTaskRecord(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=utcnow, onupdate=utcnow
     )
+
+
+class Attachment(Base):
+    """附件元数据；文件本体在 MinIO bucket `flow-agent`。"""
+
+    __tablename__ = "fa_attachment"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    attachment_no: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    draft_no: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    request_no: Mapped[str | None] = mapped_column(
+        String(40), nullable=True, index=True
+    )
+    request_id: Mapped[int | None] = mapped_column(
+        ForeignKey("fa_request.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    uploader_actor_id: Mapped[str] = mapped_column(String(64), index=True)
+    file_name: Mapped[str] = mapped_column(String(255))
+    content_type: Mapped[str] = mapped_column(String(128))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    object_key: Mapped[str] = mapped_column(String(512), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    request: Mapped[Request | None] = relationship(back_populates="attachments")
 
 
 class OutboxEvent(Base):

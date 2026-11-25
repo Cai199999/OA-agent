@@ -322,6 +322,25 @@ def _workflow_table(view: dict[str, Any]) -> str:
     )
 
 
+def _attachments_table(view: dict[str, Any]) -> str:
+    items = view.get("attachments") or []
+    if not items:
+        return '<p style="color:#9ca3af;font-size:12px">无附件</p>'
+    actor = view.get("applicantActorId") or ""
+    suffix = f"?actorId={_esc(actor)}" if actor else ""
+    rows = "".join(
+        f"<tr><td>{_esc(item.get('fileName'))}</td>"
+        f"<td>{int(item.get('sizeBytes') or 0) / 1024:.1f} KB</td>"
+        f"<td>{_esc(str(item.get('sha256') or '')[:16])}…</td>"
+        f"<td><a href=\"{_esc(item.get('downloadUrl'))}{suffix}\">下载</a></td></tr>"
+        for item in items
+    )
+    return (
+        "<table><thead><tr><th>文件名</th><th>大小</th><th>SHA256</th><th>操作</th></tr></thead>"
+        f"<tbody>{rows}</tbody></table>"
+    )
+
+
 def render_request(view: dict[str, Any]) -> str:
     form_type = view.get("formType") or "LEAVE"
     title = FORM_TITLES.get(form_type, "单据审批单")
@@ -341,6 +360,8 @@ def render_request(view: dict[str, Any]) -> str:
   {_meta(view)}
   <h2>单据要素</h2>
   {_fields_table(view)}
+  <h2>附件</h2>
+  {_attachments_table(view)}
   <h2>规则校验</h2>
   {_validation_table(view)}
   <h2>审批链</h2>

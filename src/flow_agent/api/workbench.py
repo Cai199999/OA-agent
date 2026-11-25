@@ -7,15 +7,16 @@
 from __future__ import annotations
 
 import html
-from urllib.parse import parse_qs, urlencode
+from urllib.parse import parse_qs, quote, urlencode
 
 import httpx
 from fastapi import APIRouter, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 
 from flow_agent.common.errors import OaError
 from flow_agent.config import get_settings
 from flow_agent.preview.renderer import FORM_TITLES, preview_url, summary_for
+from flow_agent.services.attachments import AttachmentService
 from flow_agent.services.identity import IdentityService
 from flow_agent.services.request_service import RequestService
 
@@ -384,6 +385,29 @@ def logout() -> RedirectResponse:
     response = RedirectResponse(url="/workbench/login", status_code=303)
     response.delete_cookie(COOKIE_NAME, path="/workbench")
     return response
+
+
+@router.get("/attachments/{attachment_no}")
+def download_attachment(
+    attachment_no: str,
+    request: Request,
+    actorId: str | None = Query(default=None),
+) -> StreamingResponse:
+    actor, user, _ = _request_identity(request, actorId)
+    if _auth_enabled() and (actor is None or user is None):
+        return RedirectResponse(url="/workbench/login", status_code=303)
+    if actor is None:
+        actor = "20002"
+    meta, stream = AttachmentService().open_download(attachment_no, actor)
+    filename = quote(meta["fileName"])
+    headers = {
+        "Content-Disposition": f"attachment; filename*=UTF-8''{filename}",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Length": str(meta["sizeBytes"]),
+    }
+    return StreamingResponse(
+        stream, media_type="application/octet-stream", headers=headers
+    )
 
 
 @router.get("/act")

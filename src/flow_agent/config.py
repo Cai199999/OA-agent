@@ -81,7 +81,8 @@ class Settings(BaseSettings):
     # 进程内限流：按 actorId 或来源 IP
     rate_limit_per_minute: int = 300
 
-    # 附件（P1 延后）
+    # 附件
+    attachment_max_bytes: int = 10 * 1024 * 1024
     minio_enabled: bool = False
     minio_endpoint: str = "127.0.0.1:9000"
     minio_access_key: str = ""

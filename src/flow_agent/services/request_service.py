@@ -50,6 +50,7 @@ _LOAD_OPTIONS = (
     selectinload(Request.workflow_nodes),
     selectinload(Request.approval_actions),
     selectinload(Request.field_edits),
+    selectinload(Request.attachments),
 )
 
 
@@ -718,6 +719,17 @@ class RequestService:
                     "createdAt": _iso(item.created_at),
                 }
                 for item in request.field_edits
+            ],
+            "attachments": [
+                {
+                    "attachmentNo": item.attachment_no,
+                    "fileName": item.file_name,
+                    "contentType": item.content_type,
+                    "sizeBytes": item.size_bytes,
+                    "sha256": item.sha256,
+                    "downloadUrl": f"/workbench/attachments/{item.attachment_no}",
+                }
+                for item in request.attachments
             ],
             "createdAt": _iso(request.created_at),
             "submittedAt": _iso(request.submitted_at),
