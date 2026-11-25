@@ -11,6 +11,7 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from flow_agent.config import get_settings
+from flow_agent.persistence.models import Base
 
 config = context.config
 
@@ -20,8 +21,7 @@ if config.config_file_name is not None:
 # 从应用配置读取，避免 alembic.ini 里出现真实密码。
 config.set_main_option("sqlalchemy.url", get_settings().database_url.replace("%", "%%"))
 
-# S0 尚无 ORM 模型；S3 接入后替换为 Base.metadata。
-target_metadata = None
+target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:

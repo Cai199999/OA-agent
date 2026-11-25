@@ -23,4 +23,4 @@ def test_ready_with_memory_sqlite() -> None:
 def test_root() -> None:
     resp = client.get("/")
     assert resp.status_code == 200
-    assert resp.json()["stage"] == "S0"
+    assert resp.json()["stage"] == "S3"

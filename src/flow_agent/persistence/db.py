@@ -1,12 +1,16 @@
 """数据库连接与健康检查。
 
-S0 只建立 engine/session 骨架，不建业务表；业务表在 S3 随 Alembic 迁移引入。
+S0 只建立 engine/session 骨架；S3 起业务表由 Alembic 迁移引入。
 """
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from collections.abc import Iterator
+
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from flow_agent.config import get_settings
 
@@ -20,11 +24,14 @@ def get_engine() -> Engine:
     global _engine
     if _engine is None:
         settings = get_settings()
-        _engine = create_engine(
-            settings.database_url,
-            pool_pre_ping=True,
-            future=True,
-        )
+        url = settings.database_url
+        if url.startswith("sqlite"):
+            kwargs: dict = {"connect_args": {"check_same_thread": False}}
+            if ":memory:" in url:
+                kwargs["poolclass"] = StaticPool
+            _engine = create_engine(url, future=True, **kwargs)
+        else:
+            _engine = create_engine(url, pool_pre_ping=True, future=True)
     return _engine
 
 
@@ -39,6 +46,23 @@ def get_session_factory() -> sessionmaker[Session]:
             expire_on_commit=False,
         )
     return _session_factory
+
+
+@contextmanager
+def session_scope(
+    factory: sessionmaker[Session] | None = None,
+) -> Iterator[Session]:
+    """事务作用域：成功 commit，异常 rollback。"""
+
+    session = (factory or get_session_factory())()
+    try:
+        yield session
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
 
 
 def check_db() -> tuple[bool, str]:

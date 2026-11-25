@@ -34,3 +34,29 @@ class Severity(StrEnum):
     BLOCK = "BLOCK"
     WARN = "WARN"
     DERIVE = "DERIVE"
+
+
+class RequestStatus(StrEnum):
+    DRAFT = "DRAFT"
+    VALIDATED = "VALIDATED"
+    SUBMITTED = "SUBMITTED"
+    PENDING_APPROVAL = "PENDING_APPROVAL"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    RETURNED = "RETURNED"
+    CANCELLED = "CANCELLED"
+    CLOSED = "CLOSED"
+
+
+class NodeStatus(StrEnum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    RETURNED = "RETURNED"
+    SKIPPED = "SKIPPED"
+
+
+class EvidenceSource(StrEnum):
+    MODEL = "MODEL"
+    RULE = "RULE"
+    CONTEXT = "CONTEXT"

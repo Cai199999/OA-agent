@@ -1,0 +1,484 @@
+"""单据服务：草稿、提交、查询、取消、审批、证据、幂等。
+
+S3 只做业务服务与内部 HTTP；Canonical v1 / Agent Card 在 S5 接入。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import delete, or_, select
+from sqlalchemy.orm import Session, selectinload, sessionmaker
+
+from flow_agent.common.errors import OaError
+from flow_agent.domain.common.enums import NodeStatus, RequestStatus
+from flow_agent.domain.leave.rules import validate_leave
+from flow_agent.domain.leave.schema import LeaveContext, LeaveDraft
+from flow_agent.persistence.db import get_session_factory
+from flow_agent.persistence.models import (
+    ApprovalAction,
+    AuditLog,
+    Idempotency,
+    Request,
+    ValidationResult,
+    WorkflowNode,
+    utcnow,
+)
+from flow_agent.services.evidence import write_fields_and_evidence, write_validation
+from flow_agent.services.numbering import NumberingService
+
+_LOAD_OPTIONS = (
+    selectinload(Request.fields),
+    selectinload(Request.evidences),
+    selectinload(Request.validations),
+    selectinload(Request.workflow_nodes),
+    selectinload(Request.approval_actions),
+)
+
+
+def _hash(actor_id: str, payload: dict, context: dict) -> str:
+    raw = json.dumps(
+        {"actor": actor_id, "payload": payload, "context": context},
+        sort_keys=True,
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+class RequestService:
+    def __init__(
+        self,
+        session_factory: sessionmaker[Session] | None = None,
+        numbering: NumberingService | None = None,
+    ) -> None:
+        self.session_factory = session_factory or get_session_factory()
+        self.numbering = numbering or NumberingService()
+
+    # ---------- 草稿 ----------
+
+    def create_draft(
+        self, draft: LeaveDraft, context: LeaveContext, actor_id: str
+    ) -> dict[str, Any]:
+        report = validate_leave(draft, context)
+        payload = draft.model_dump(mode="json")
+        context_json = context.model_dump(mode="json")
+        draft_no = f"DRF-{uuid.uuid4().hex[:16]}"
+
+        with self.session_factory() as session:
+            with session.begin():
+                request = Request(
+                    draft_no=draft_no,
+                    request_no=None,
+                    form_type="LEAVE",
+                    status=RequestStatus.DRAFT.value,
+                    applicant_actor_id=actor_id,
+                    applicant_employee_no=context.binding.employee_no,
+                    dept_id=context.binding.dept_id,
+                    project_id=context.binding.project_id,
+                    current_node_seq=0,
+                    payload_json=payload,
+                    context_json=context_json,
+                    approval_chain_json=[
+                        node.model_dump() for node in report.approval_chain
+                    ],
+                    request_hash=_hash(actor_id, payload, context_json),
+                )
+                session.add(request)
+                session.flush()
+                write_fields_and_evidence(session, request, draft, context, report)
+                write_validation(session, request, report)
+                self._audit(session, request, actor_id, "CREATE_DRAFT", draft_no)
+                return self._view_fresh(session, request.id)
+
+    # ---------- 提交 ----------
+
+    def submit(
+        self,
+        key: str,
+        client_task_id: str,
+        *,
+        confirmed: bool,
+    ) -> dict[str, Any]:
+        if not confirmed:
+            raise OaError(
+                "NEED_CONFIRMATION",
+                "写操作必须由用户确认；确认前不进入审批",
+                409,
+            )
+        if not client_task_id:
+            raise OaError("CLIENT_TASK_ID_REQUIRED", "缺少 clientTaskId", 400)
+
+        error: OaError | None = None
+        view: dict[str, Any] | None = None
+        with self.session_factory() as session:
+            with session.begin():
+                request = self._get(session, key)
+
+                existing = session.execute(
+                    select(Idempotency).where(
+                        Idempotency.idempotency_key == client_task_id
+                    )
+                ).scalar_one_or_none()
+                if existing is not None:
+                    if existing.request_hash != request.request_hash:
+                        raise OaError(
+                            "IDEMPOTENCY_CONFLICT",
+                            "同一幂等键对应不同单据内容",
+                            409,
+                        )
+                    view = self._view(self._get_by_id(session, existing.request_id))
+                else:
+                    if request.status not in {
+                        RequestStatus.DRAFT.value,
+                        RequestStatus.RETURNED.value,
+                    }:
+                        raise OaError(
+                            "INVALID_STATUS",
+                            f"当前状态不可提交：{request.status}",
+                            409,
+                        )
+                    draft = LeaveDraft.model_validate(request.payload_json)
+                    context = LeaveContext.model_validate(request.context_json)
+                    report = validate_leave(draft, context)
+                    if report.blocking:
+                        session.execute(
+                            delete(ValidationResult).where(
+                                ValidationResult.request_id == request.id
+                            )
+                        )
+                        write_validation(session, request, report)
+                        error = OaError(
+                            "RULE_REJECTED",
+                            "规则校验未通过，不能提交",
+                            422,
+                        )
+                    else:
+                        if request.request_no is None:
+                            request.request_no = self.numbering.next_request_no(
+                                session, context.now.date()
+                            )
+                        request.status = RequestStatus.PENDING_APPROVAL.value
+                        request.submitted_at = utcnow()
+                        request.current_node_seq = 1
+                        request.approval_chain_json = [
+                            node.model_dump() for node in report.approval_chain
+                        ]
+                        # 退回后重提：重置审批节点，保留历史动作。
+                        session.execute(
+                            delete(WorkflowNode).where(
+                                WorkflowNode.request_id == request.id
+                            )
+                        )
+                        for node in report.approval_chain:
+                            session.add(
+                                WorkflowNode(
+                                    request_id=request.id,
+                                    seq=node.seq,
+                                    role=node.role,
+                                    actor_id=node.actor_id,
+                                    status=NodeStatus.PENDING.value,
+                                )
+                            )
+                        session.add(
+                            ApprovalAction(
+                                request_id=request.id,
+                                node_seq=0,
+                                actor_id=request.applicant_actor_id,
+                                action="SUBMIT",
+                            )
+                        )
+                        session.add(
+                            Idempotency(
+                                idempotency_key=client_task_id,
+                                request_id=request.id,
+                                request_hash=request.request_hash,
+                            )
+                        )
+                        self._audit(
+                            session,
+                            request,
+                            request.applicant_actor_id,
+                            "SUBMIT",
+                            request.request_no,
+                        )
+                        view = self._view_fresh(session, request.id)
+
+        if error is not None:
+            raise error
+        if view is None:
+            raise OaError("INTERNAL", "提交未产生结果", 500)
+        return view
+
+    # ---------- 查询 ----------
+
+    def get(self, key: str) -> dict[str, Any]:
+        with self.session_factory() as session:
+            return self._view(self._get(session, key))
+
+    def list_my_requests(self, actor_id: str) -> list[dict[str, Any]]:
+        with self.session_factory() as session:
+            rows = (
+                session.execute(
+                    select(Request)
+                    .options(*_LOAD_OPTIONS)
+                    .where(Request.applicant_actor_id == actor_id)
+                    .order_by(Request.id.desc())
+                )
+                .scalars()
+                .all()
+            )
+            return [self._view(row) for row in rows]
+
+    def list_todos(self, actor_id: str) -> list[dict[str, Any]]:
+        with self.session_factory() as session:
+            rows = (
+                session.execute(
+                    select(Request)
+                    .join(WorkflowNode)
+                    .options(*_LOAD_OPTIONS)
+                    .where(
+                        WorkflowNode.actor_id == actor_id,
+                        WorkflowNode.status == NodeStatus.PENDING.value,
+                        WorkflowNode.seq == Request.current_node_seq,
+                        Request.status == RequestStatus.PENDING_APPROVAL.value,
+                    )
+                    .order_by(Request.id.desc())
+                )
+                .scalars()
+                .all()
+            )
+            return [self._view(row) for row in rows]
+
+    # ---------- 取消 / 审批 ----------
+
+    def cancel(
+        self, key: str, actor_id: str, comment: str | None = None
+    ) -> dict[str, Any]:
+        with self.session_factory() as session:
+            with session.begin():
+                request = self._get(session, key)
+                if request.applicant_actor_id != actor_id:
+                    raise OaError("FORBIDDEN", "只有申请人可以取消", 403)
+                if request.status not in {
+                    RequestStatus.DRAFT.value,
+                    RequestStatus.PENDING_APPROVAL.value,
+                    RequestStatus.RETURNED.value,
+                }:
+                    raise OaError(
+                        "INVALID_STATUS",
+                        f"当前状态不可取消：{request.status}",
+                        409,
+                    )
+                request.status = RequestStatus.CANCELLED.value
+                request.closed_at = utcnow()
+                session.add(
+                    ApprovalAction(
+                        request_id=request.id,
+                        node_seq=request.current_node_seq,
+                        actor_id=actor_id,
+                        action="CANCEL",
+                        comment=comment,
+                    )
+                )
+                self._audit(session, request, actor_id, "CANCEL", comment)
+                return self._view_fresh(session, request.id)
+
+    def approve(
+        self, request_no: str, actor_id: str, comment: str | None = None
+    ) -> dict[str, Any]:
+        return self._act(request_no, actor_id, "APPROVE", comment)
+
+    def reject(
+        self, request_no: str, actor_id: str, comment: str | None = None
+    ) -> dict[str, Any]:
+        if not comment:
+            raise OaError("COMMENT_REQUIRED", "驳回必须填写意见", 400)
+        return self._act(request_no, actor_id, "REJECT", comment)
+
+    def return_for_revision(
+        self, request_no: str, actor_id: str, comment: str | None = None
+    ) -> dict[str, Any]:
+        if not comment:
+            raise OaError("COMMENT_REQUIRED", "退回必须填写意见", 400)
+        return self._act(request_no, actor_id, "RETURN", comment)
+
+    def _act(
+        self, request_no: str, actor_id: str, action: str, comment: str | None
+    ) -> dict[str, Any]:
+        with self.session_factory() as session:
+            with session.begin():
+                request = self._get(session, request_no)
+                if request.status != RequestStatus.PENDING_APPROVAL.value:
+                    raise OaError(
+                        "INVALID_STATUS",
+                        f"当前状态不可审批：{request.status}",
+                        409,
+                    )
+                node = next(
+                    (
+                        item
+                        for item in request.workflow_nodes
+                        if item.seq == request.current_node_seq
+                    ),
+                    None,
+                )
+                if node is None:
+                    raise OaError("NODE_NOT_FOUND", "当前审批节点不存在", 409)
+                if node.actor_id != actor_id:
+                    raise OaError("FORBIDDEN", "不是当前节点审批人", 403)
+
+                node.status = {
+                    "APPROVE": NodeStatus.APPROVED.value,
+                    "REJECT": NodeStatus.REJECTED.value,
+                    "RETURN": NodeStatus.RETURNED.value,
+                }[action]
+                node.comment = comment
+                node.acted_at = utcnow()
+
+                if action == "APPROVE":
+                    next_node = next(
+                        (
+                            item
+                            for item in request.workflow_nodes
+                            if item.seq == request.current_node_seq + 1
+                        ),
+                        None,
+                    )
+                    if next_node is None:
+                        request.status = RequestStatus.APPROVED.value
+                        request.approved_at = utcnow()
+                    else:
+                        request.current_node_seq = next_node.seq
+                elif action == "REJECT":
+                    request.status = RequestStatus.REJECTED.value
+                    request.closed_at = utcnow()
+                else:
+                    request.status = RequestStatus.RETURNED.value
+
+                session.add(
+                    ApprovalAction(
+                        request_id=request.id,
+                        node_seq=node.seq,
+                        actor_id=actor_id,
+                        action=action,
+                        comment=comment,
+                    )
+                )
+                self._audit(session, request, actor_id, action, comment)
+                return self._view_fresh(session, request.id)
+
+    # ---------- 内部 ----------
+
+    def _get(self, session: Session, key: str) -> Request:
+        request = session.execute(
+            select(Request)
+            .options(*_LOAD_OPTIONS)
+            .where(or_(Request.request_no == key, Request.draft_no == key))
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+        if request is None:
+            raise OaError("NOT_FOUND", f"单据不存在：{key}", 404)
+        return request
+
+    def _get_by_id(self, session: Session, request_id: int) -> Request:
+        request = session.execute(
+            select(Request)
+            .options(*_LOAD_OPTIONS)
+            .where(Request.id == request_id)
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+        if request is None:
+            raise OaError("NOT_FOUND", "单据不存在", 404)
+        return request
+
+    def _view_fresh(self, session: Session, request_id: int) -> dict[str, Any]:
+        """先 flush 再重新加载关系，确保新写入的字段/证据/节点可见。"""
+
+        session.flush()
+        return self._view(self._get_by_id(session, request_id))
+
+    def _audit(
+        self,
+        session: Session,
+        request: Request | None,
+        actor_id: str,
+        action: str,
+        detail: str | None,
+    ) -> None:
+        session.add(
+            AuditLog(
+                request_id=request.id if request else None,
+                actor_id=actor_id,
+                action=action,
+                detail_json={"detail": detail} if detail else None,
+            )
+        )
+
+    def _view(self, request: Request) -> dict[str, Any]:
+        submittable = not any(
+            item.severity == "BLOCK" and not item.ok for item in request.validations
+        )
+        return {
+            "draftNo": request.draft_no,
+            "requestNo": request.request_no,
+            "formType": request.form_type,
+            "status": request.status,
+            "applicantActorId": request.applicant_actor_id,
+            "currentNodeSeq": request.current_node_seq,
+            "submittable": submittable,
+            "fields": {item.field_name: item.field_value for item in request.fields},
+            "evidence": [
+                {
+                    "fieldName": item.field_name,
+                    "sourceType": item.source_type,
+                    "sourceRef": item.source_ref,
+                    "value": item.value_text,
+                    "confidence": item.confidence,
+                }
+                for item in request.evidences
+            ],
+            "validation": [
+                {
+                    "ruleCode": item.rule_code,
+                    "severity": item.severity,
+                    "ok": item.ok,
+                    "message": item.message,
+                    "field": item.field_name,
+                }
+                for item in request.validations
+            ],
+            "approvalChain": request.approval_chain_json or [],
+            "workflow": [
+                {
+                    "seq": item.seq,
+                    "role": item.role,
+                    "actorId": item.actor_id,
+                    "status": item.status,
+                    "comment": item.comment,
+                    "actedAt": _iso(item.acted_at),
+                }
+                for item in request.workflow_nodes
+            ],
+            "actions": [
+                {
+                    "nodeSeq": item.node_seq,
+                    "actorId": item.actor_id,
+                    "action": item.action,
+                    "comment": item.comment,
+                    "createdAt": _iso(item.created_at),
+                }
+                for item in request.approval_actions
+            ],
+            "createdAt": _iso(request.created_at),
+            "submittedAt": _iso(request.submitted_at),
+            "approvedAt": _iso(request.approved_at),
+            "closedAt": _iso(request.closed_at),
+        }

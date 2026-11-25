@@ -97,10 +97,18 @@
 - R3 已完成（2026-11-25）：
   - 配置/日期归一化：原文天数优先、工作日推结束日期、反向日期归零、补请证据纠正、missing 归一化；
   - 字段 **100%**、表单 **100%**、可提交 **100%**、误放行 **0%**、追问 0.25 轮、P95 1503ms、29033 token；
-  - 40 条自造集坏例墙为空；报告 `docs/eval/2026-11-25-r3.md`；测试 58/58。
+  - 40 条自造集坏例墙为空；报告 `docs/eval/2026-11-25-r3.md`。
+- S3 已完成（2026-11-25）：
+  - 10 张表：`fa_request`、`fa_request_field`、`fa_field_evidence`、`fa_validation_result`、
+    `fa_workflow_node`、`fa_approval_action`、`fa_audit_log`、`fa_idempotency`、`fa_number_seq`、`fa_llm_usage`；
+  - Alembic 迁移 `3db2519c0066` 已在 `flow_agent_db` 应用；
+  - 草稿不提交、确认前不进入审批；提交生成编号与审批节点；
+  - 串行审批、退回重提、驳回、取消、幂等、审计、字段证据全部覆盖；
+  - 内部 API `/api/v1/oa/*`；MySQL 冒烟：草稿→提交→审批通过，证据 17/17；
+  - 测试 `pytest` 72/72。
 
 ## 下一步
 
-1. S3：持久化 + 字段证据 + 串行审批 + 确认。
-2. S4：公文/事项域。
-3. S5：Agent Card + 底座接入。
+1. S4：公文/事项域 Schema + 规则 + 评测。
+2. S5：Agent Card + Canonical v1 + 底座接入。
+3. S6：P2 完整度（会议室/用印/采购/待办）。
