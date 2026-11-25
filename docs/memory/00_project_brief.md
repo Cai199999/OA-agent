@@ -175,8 +175,10 @@
   - `/preview` 目录（最近单据可点）、标准请假单、标准物业服务合同；
   - `/preview/drafts/{no}`、`/preview/requests/{no}` 动态单据；
   - A4 版式、打印/PDF、规则/审批链/证据/签字栏；
-  - Canonical 输出新增 `title`/`summary`/`previewUrl`，底座聊天卡片可显示标题与摘要；
-  - 底座未改动；报告 `docs/eval/2026-11-25-preview-ui.md`；测试 133/133。
+  - Canonical 输出新增 `title`/`summary`/`previewUrl`，底座聊天卡片显示标题与摘要；
+  - 底座 UI 读取 `previewUrl` 渲染“预览单据”按钮（仅前端静态资源，提交 `ea9f1e8`，后端契约不变）；
+  - 预览页不显示字段证据；
+  - 报告 `docs/eval/2026-11-25-preview-ui.md`；测试 133/133。
 
 ## 下一步
 
