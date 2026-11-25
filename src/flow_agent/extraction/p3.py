@@ -188,14 +188,17 @@ def postprocess_p3(prediction: Prediction, case: GenericCase) -> Prediction:
         if "全体" in text:
             fields["scope"] = NoticeScope.ALL
             fields["project_id"] = None
-        else:
+        elif "楼栋" in text:
+            fields["scope"] = NoticeScope.BUILDING
             for building in ("3号楼", "4号楼", "3 号楼", "4 号楼"):
                 if building in text:
-                    fields["scope"] = NoticeScope.BUILDING
                     fields["building"] = building.replace(" ", "")
                     break
+        elif "项目" in text:
+            fields["scope"] = NoticeScope.PROJECT
+            fields["building"] = None
         channels = list(fields.get("channels") or [])
-        for keyword in ("公告栏", "业主群", "短信"):
+        for keyword in ("公告栏", "业主群", "短信", "电梯屏"):
             if keyword in text and keyword not in channels:
                 channels.append(keyword)
         fields["channels"] = channels
@@ -204,9 +207,14 @@ def postprocess_p3(prediction: Prediction, case: GenericCase) -> Prediction:
         elif "紧急" in text:
             fields["urgency"] = Urgency.URGENT
     elif prediction.form_type == FormType.ARCHIVE:
-        match = re.search(r"([^\s，,。]+\.(?:pdf|docx|jpg|png))", text, re.I)
+        match = re.search(r"([^\s，,。]+\.\w+)", text, re.I)
         if match:
             fields["file_name"] = match.group(1)
+        if not fields.get("doc_type"):
+            for keyword, value in _DOC_ALIASES.items():
+                if keyword in text:
+                    fields["doc_type"] = value
+                    break
         year = re.search(r"(20\d{2})", text)
         if year:
             fields["year"] = int(year.group(1))
@@ -232,6 +240,12 @@ def postprocess_p3(prediction: Prediction, case: GenericCase) -> Prediction:
                 fields["retention_years"] = minimum
         if "不填关键词" in text or "不要关键词" in text:
             fields["keywords"] = []
+        else:
+            fields["keywords"] = [
+                item
+                for item in (fields.get("keywords") or [])
+                if not item.isdigit() and item not in {"归档", "公开"}
+            ]
     return Prediction(
         form_type=prediction.form_type,
         fields=fields,

@@ -13,15 +13,27 @@ from typing import Any
 
 from flow_agent import __version__
 from flow_agent.config import Settings
-from flow_agent.domain.archive.rules import validate_archive
+from flow_agent.domain.archive.rules import (
+    blocking_fields as archive_blocking,
+    validate_archive,
+)
 from flow_agent.domain.archive.schema import ArchiveContext, ArchiveDraft
-from flow_agent.domain.meeting.rules import validate_meeting
+from flow_agent.domain.meeting.rules import (
+    blocking_fields as meeting_blocking,
+    validate_meeting,
+)
 from flow_agent.domain.meeting.schema import MeetingContext, MeetingDraft
-from flow_agent.domain.notice.rules import validate_notice
+from flow_agent.domain.notice.rules import (
+    blocking_fields as notice_blocking,
+    validate_notice,
+)
 from flow_agent.domain.notice.schema import NoticeContext, NoticeDraft
-from flow_agent.domain.purchase.rules import validate_purchase
+from flow_agent.domain.purchase.rules import (
+    blocking_fields as purchase_blocking,
+    validate_purchase,
+)
 from flow_agent.domain.purchase.schema import PurchaseContext, PurchaseDraft
-from flow_agent.domain.seal.rules import validate_seal
+from flow_agent.domain.seal.rules import blocking_fields as seal_blocking, validate_seal
 from flow_agent.domain.seal.schema import SealContext, SealDraft
 from flow_agent.eval.dataset import GenericCase, load_generic_cases
 from flow_agent.eval.metrics import CaseResult, compare_fields, compute_metrics
@@ -35,6 +47,7 @@ CONFIG = {
         "context": MeetingContext,
         "draft": MeetingDraft,
         "validate": validate_meeting,
+        "blocking": meeting_blocking,
         "extractor": "P2",
         "postprocess": postprocess_p2,
     },
@@ -43,6 +56,7 @@ CONFIG = {
         "context": SealContext,
         "draft": SealDraft,
         "validate": validate_seal,
+        "blocking": seal_blocking,
         "extractor": "P2",
         "postprocess": postprocess_p2,
     },
@@ -51,6 +65,7 @@ CONFIG = {
         "context": PurchaseContext,
         "draft": PurchaseDraft,
         "validate": validate_purchase,
+        "blocking": purchase_blocking,
         "extractor": "P2",
         "postprocess": postprocess_p2,
     },
@@ -59,6 +74,7 @@ CONFIG = {
         "context": NoticeContext,
         "draft": NoticeDraft,
         "validate": validate_notice,
+        "blocking": notice_blocking,
         "extractor": "P3",
         "postprocess": postprocess_p3,
     },
@@ -67,6 +83,7 @@ CONFIG = {
         "context": ArchiveContext,
         "draft": ArchiveDraft,
         "validate": validate_archive,
+        "blocking": archive_blocking,
         "extractor": "P3",
         "postprocess": postprocess_p3,
     },
@@ -80,6 +97,7 @@ def _run_case(
     draft_model,
     validator,
     postprocess,
+    blocking,
 ) -> CaseResult:
     started = time.perf_counter()
     try:
@@ -90,12 +108,15 @@ def _run_case(
         rule_failures: list[str] = []
         approval_chain: list[str] = []
         if mode in {"r1", "r3"}:
-            report = validator(draft_model(**prediction.fields), case.context)
+            draft = draft_model(**prediction.fields)
+            report = validator(draft, case.context)
             predicted_submittable = report.submittable
             rule_failures = sorted(report.failed_codes)
             approval_chain = [node.role for node in report.approval_chain]
-            if not report.blocking:
-                prediction = replace(prediction, missing_fields=[])
+            prediction = replace(
+                prediction,
+                missing_fields=(blocking(report, draft) if report.blocking else []),
+            )
         mismatches = compare_fields(case.expected.fields, prediction.fields)
         return CaseResult(
             case_id=case.id,
@@ -205,6 +226,7 @@ def run_p2(args: argparse.Namespace, settings: Settings) -> int:
                 config["draft"],
                 config["validate"],
                 config["postprocess"],
+                config["blocking"],
             ): case
             for case in cases
         }

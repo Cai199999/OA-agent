@@ -122,3 +122,19 @@ def validate_purchase(
         )
     )
     return ValidationReport(outcomes=outcomes, approval_chain=chain)
+
+
+def blocking_fields(report, draft) -> list[str]:
+    failed = {item.rule_code for item in report.outcomes if not item.ok}
+    if "R-CG-00" not in failed:
+        return []
+    fields: list[str] = []
+    if draft.purchase_type is None:
+        fields.append("purchase_type")
+    if not draft.item:
+        fields.append("item")
+    if draft.amount is None:
+        fields.append("amount")
+    if not draft.supplier:
+        fields.append("supplier")
+    return fields

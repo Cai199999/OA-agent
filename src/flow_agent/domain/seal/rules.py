@@ -106,3 +106,19 @@ def validate_seal(draft: SealDraft, context: SealContext) -> ValidationReport:
         )
     )
     return ValidationReport(outcomes=outcomes, approval_chain=chain)
+
+
+def blocking_fields(report, draft) -> list[str]:
+    failed = {item.rule_code for item in report.outcomes if not item.ok}
+    if "R-SZ-00" not in failed:
+        return []
+    fields: list[str] = []
+    if draft.seal_type is None:
+        fields.append("seal_type")
+    if not draft.document_name:
+        fields.append("document_name")
+    if draft.copies is None:
+        fields.append("copies")
+    if not draft.purpose:
+        fields.append("purpose")
+    return fields

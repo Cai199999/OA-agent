@@ -126,6 +126,6 @@ cases:
     input: "发个全体通知，摘要过短，2026-11-25 到 2026-11-26，公告栏发布，内容：停水"
     expected:
       form_type: NOTICE
-      fields: {title: 摘要过短通知, scope: ALL, project_id: null, building: null, valid_from: 2026-11-25, valid_to: 2026-11-26, channels: [公告栏], content_summary: 停水, urgency: NORMAL}
+      fields: {title: 停水通知, scope: ALL, project_id: null, building: null, valid_from: 2026-11-25, valid_to: 2026-11-26, channels: [公告栏], content_summary: 停水, urgency: NORMAL}
       missing: []
       submittable: false

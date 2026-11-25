@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from decimal import Decimal
@@ -45,7 +46,8 @@ def normalize(value: Any) -> Any:
     if isinstance(value, list):
         return sorted(normalize(item) for item in value)
     if isinstance(value, str):
-        return value.replace(" ", "").replace("　", "").strip()
+        text = re.sub(r"[，。！？；、,.;!?\"'“”‘’]", "", value)
+        return text.replace(" ", "").replace("　", "").strip()
     return value
 
 
@@ -54,7 +56,7 @@ def normalize_field(key: str, value: Any) -> Any:
 
     normalized = normalize(value)
     if key == "title" and isinstance(normalized, str):
-        for token in ("关于", "有关", "申请", "的"):
+        for token in ("关于", "有关", "申请", "示例", "的"):
             normalized = normalized.replace(token, "")
     return normalized
 

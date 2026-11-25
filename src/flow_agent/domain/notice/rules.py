@@ -99,3 +99,21 @@ def validate_notice(draft: NoticeDraft, context: NoticeContext) -> ValidationRep
         )
     )
     return ValidationReport(outcomes=outcomes, approval_chain=chain)
+
+
+def blocking_fields(report, draft) -> list[str]:
+    failed = {item.rule_code for item in report.outcomes if not item.ok}
+    if "R-NT-00" not in failed:
+        return []
+    fields: list[str] = []
+    if not draft.title:
+        fields.append("title")
+    if draft.scope is None:
+        fields.append("scope")
+    if draft.valid_from is None:
+        fields.append("valid_from")
+    if draft.valid_to is None:
+        fields.append("valid_to")
+    if not draft.channels:
+        fields.append("channels")
+    return fields

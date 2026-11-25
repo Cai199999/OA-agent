@@ -135,3 +135,19 @@ def validate_archive(draft: ArchiveDraft, context: ArchiveContext) -> Validation
         )
     )
     return ValidationReport(outcomes=outcomes, approval_chain=chain)
+
+
+def blocking_fields(report, draft) -> list[str]:
+    failed = {item.rule_code for item in report.outcomes if not item.ok}
+    if "R-AR-00" not in failed:
+        return []
+    fields: list[str] = []
+    if not draft.file_name:
+        fields.append("file_name")
+    if draft.doc_type is None:
+        fields.append("doc_type")
+    if draft.year is None:
+        fields.append("year")
+    if draft.security_level is None:
+        fields.append("security_level")
+    return fields

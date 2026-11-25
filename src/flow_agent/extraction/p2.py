@@ -248,11 +248,9 @@ def postprocess_p2(prediction: Prediction, case: GenericCase) -> Prediction:
             fields["room_name"] = "3号楼会议室"
         if "区域会议室" in text:
             fields["room_name"] = "区域会议室"
-        equipment = list(fields.get("equipment") or [])
-        for keyword in ("投影", "视频", "白板"):
-            if keyword in text and keyword not in equipment:
-                equipment.append(keyword)
-        fields["equipment"] = equipment
+        fields["equipment"] = [
+            keyword for keyword in ("投影", "视频", "白板") if keyword in text
+        ]
         if case.context.binding.project_id:
             fields["project_id"] = case.context.binding.project_id
     elif prediction.form_type == FormType.SEAL:
@@ -260,6 +258,11 @@ def postprocess_p2(prediction: Prediction, case: GenericCase) -> Prediction:
             if keyword in text:
                 fields["seal_type"] = value
                 break
+        if not fields.get("document_name"):
+            for keyword in ("合同", "通知", "证明", "授权书", "函", "报表", "承诺书"):
+                if keyword in text:
+                    fields["document_name"] = keyword
+                    break
         if "外带" in text or "带出" in text:
             fields["outbound"] = True
         match = re.search(r"(HT-[A-Za-z0-9]+)", text)
@@ -270,6 +273,10 @@ def postprocess_p2(prediction: Prediction, case: GenericCase) -> Prediction:
             fields["purchase_type"] = PurchaseType.REPAIR
         elif "采购" in text or "购买" in text:
             fields["purchase_type"] = PurchaseType.PURCHASE
+        item = fields.get("item")
+        if isinstance(item, str):
+            item = re.sub(r"(维修|采购|两台|三台|一台)$", "", item).strip()
+            fields["item"] = item or None
         match = re.search(r"预算\s*(\d+(?:\.\d+)?)", text)
         if match:
             fields["amount"] = Decimal(match.group(1))

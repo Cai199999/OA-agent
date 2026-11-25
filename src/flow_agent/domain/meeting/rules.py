@@ -220,3 +220,21 @@ def validate_meeting(draft: MeetingDraft, context: MeetingContext) -> Validation
     )
 
     return ValidationReport(outcomes=outcomes, approval_chain=chain)
+
+
+def blocking_fields(report, draft) -> list[str]:
+    failed = {item.rule_code for item in report.outcomes if not item.ok}
+    if "R-MT-00" not in failed:
+        return []
+    fields: list[str] = []
+    if not draft.room_name:
+        fields.append("room_name")
+    if draft.meeting_date is None:
+        fields.append("meeting_date")
+    if draft.start_time is None:
+        fields.append("start_time")
+    if draft.end_time is None:
+        fields.append("end_time")
+    if draft.attendees is None:
+        fields.append("attendees")
+    return fields
