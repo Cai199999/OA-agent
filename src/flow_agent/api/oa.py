@@ -12,6 +12,8 @@ from pydantic import BaseModel
 
 from flow_agent.domain.registry import get_domain
 from flow_agent.retrieval.service import RetrievalService
+from flow_agent.services.dashboard import DashboardService
+from flow_agent.services.directory import DirectoryService
 from flow_agent.services.request_service import RequestService
 
 router = APIRouter(prefix="/api/v1/oa", tags=["oa"])
@@ -97,6 +99,17 @@ def my_requests(
 @router.get("/todos")
 def todos(actorId: str = Query(..., description="审批人 Actor")) -> dict[str, Any]:
     return _ok(get_request_service().list_todos(actorId))
+
+
+@router.get("/directory")
+def directory(q: str | None = None) -> dict[str, Any]:
+    items = DirectoryService().query(q)
+    return _ok({"items": items, "total": len(items)})
+
+
+@router.get("/dashboard/summary")
+def dashboard_summary() -> dict[str, Any]:
+    return _ok(DashboardService().summary())
 
 
 @router.get("/knowledge/search")

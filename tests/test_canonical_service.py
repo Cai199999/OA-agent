@@ -112,6 +112,10 @@ def test_card_and_manifest(service: CanonicalService) -> None:
         "oa.seal.draft",
         "oa.purchase.draft",
         "oa.knowledge.search",
+        "oa.notice.draft",
+        "oa.archive.draft",
+        "oa.directory.query",
+        "oa.dashboard.summary",
     ):
         assert any(item["capabilityId"] == capability for item in card["capabilities"])
     assert card["permissions"]["agentUse"] == "agent:oa-entry-agent:use"
@@ -253,6 +257,35 @@ def test_cancel_pending_confirmation(service: CanonicalService) -> None:
     )
     cancelled = service.cancel_task(pending["taskId"], "10001", "不请了")
     assert cancelled["status"] == "CANCELLED"
+
+
+def test_notice_directory_dashboard(service: CanonicalService) -> None:
+    notice = service.execute(
+        "oa.notice.draft",
+        {
+            "fields": {
+                "title": "3号楼停水通知",
+                "scope": "PROJECT",
+                "project_id": "P-3",
+                "valid_from": "2026-11-25",
+                "valid_to": "2026-11-26",
+                "channels": ["公告栏"],
+                "content_summary": "周六上午停水请提前储水",
+            }
+        },
+        "30001",
+    )
+    assert notice["status"] == "SUCCEEDED"
+    assert notice["output"]["formType"] == "NOTICE"
+    assert notice["output"]["draftNo"]
+
+    directory = service.execute("oa.directory.query", {"text": "3号楼"}, "30001")
+    assert directory["status"] == "SUCCEEDED"
+    assert directory["output"]["items"]
+
+    dashboard = service.execute("oa.dashboard.summary", {}, "30001")
+    assert dashboard["status"] == "SUCCEEDED"
+    assert dashboard["output"]["requests"]["total"] >= 1
 
 
 def test_knowledge_search(service: CanonicalService) -> None:

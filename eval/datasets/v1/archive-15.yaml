@@ -1,0 +1,128 @@
+set: archive-15
+version: v1
+now: "2026-11-24T09:00:00+08:00"
+timezone: Asia/Shanghai
+
+defaults:
+  binding:
+    employee_no: E3001
+    dept_id: 物业综合部
+    position_id: 综合主管
+    project_id: P-3
+    approver_actor_id: "30010"
+    dept_head_actor_id: "30011"
+    hr_actor_id: "30012"
+    hr_head_actor_id: "30013"
+    leader_actor_id: "30014"
+    clearance: INTERNAL
+  allowed_extensions: [".pdf", ".docx", ".jpg", ".png"]
+
+cases:
+  - id: archive-001
+    input: "合同.pdf"
+    expected:
+      form_type: ARCHIVE
+      fields: {file_name: 合同.pdf, doc_type: CONTRACT, year: 2026, security_level: INTERNAL, retention_years: 5, project_id: P-3, keywords: [合同]}
+      missing: []
+      submittable: true
+  - id: archive-002
+    input: "报告.docx"
+    expected:
+      form_type: ARCHIVE
+      fields: {file_name: 报告.docx, doc_type: REPORT, year: 2026, security_level: INTERNAL, retention_years: 5, project_id: P-3, keywords: [报告]}
+      missing: []
+      submittable: true
+  - id: archive-003
+    input: "通知.pdf"
+    expected:
+      form_type: ARCHIVE
+      fields: {file_name: 通知.pdf, doc_type: NOTICE, year: 2026, security_level: PUBLIC, retention_years: 3, project_id: null, keywords: [通知]}
+      missing: []
+      submittable: true
+  - id: archive-004
+    input: "纪要.docx"
+    expected:
+      form_type: ARCHIVE
+      fields: {file_name: 纪要.docx, doc_type: MINUTES, year: 2026, security_level: INTERNAL, retention_years: 5, project_id: null, keywords: [纪要]}
+      missing: []
+      submittable: true
+  - id: archive-005
+    input: "照片.jpg"
+    expected:
+      form_type: ARCHIVE
+      fields: {file_name: 照片.jpg, doc_type: OTHER, year: 2025, security_level: PUBLIC, retention_years: 3, project_id: null, keywords: [照片]}
+      missing: []
+      submittable: true
+  - id: archive-006
+    input: "协议.pdf"
+    expected:
+      form_type: ARCHIVE
+      fields: {file_name: 协议.pdf, doc_type: CONTRACT, year: 2026, security_level: SECRET, retention_years: 10, project_id: P-3, keywords: [协议]}
+      missing: []
+      submittable: true
+  - id: archive-007
+    input: "月报.docx"
+    expected:
+      form_type: ARCHIVE
+      fields: {file_name: 月报.docx, doc_type: REPORT, year: 2025, security_level: INTERNAL, retention_years: 5, project_id: P-3, keywords: [月报]}
+      missing: []
+      submittable: true
+  - id: archive-008
+    input: "图纸.png"
+    expected:
+      form_type: ARCHIVE
+      fields: {file_name: 图纸.png, doc_type: OTHER, year: 2026, security_level: INTERNAL, retention_years: 5, project_id: null, keywords: [图纸]}
+      missing: []
+      submittable: true
+  - id: archive-009
+    input: "无文件名"
+    expected:
+      form_type: ARCHIVE
+      fields: {file_name: null, doc_type: CONTRACT, year: 2026, security_level: INTERNAL, retention_years: 5, project_id: P-3, keywords: [合同]}
+      missing: [file_name]
+      submittable: false
+  - id: archive-010
+    input: "程序.exe"
+    expected:
+      form_type: ARCHIVE
+      fields: {file_name: 程序.exe, doc_type: OTHER, year: 2026, security_level: INTERNAL, retention_years: 5, project_id: null, keywords: [程序]}
+      missing: []
+      submittable: false
+  - id: archive-011
+    input: "旧文件.pdf"
+    expected:
+      form_type: ARCHIVE
+      fields: {file_name: 旧文件.pdf, doc_type: OTHER, year: 1999, security_level: INTERNAL, retention_years: 5, project_id: null, keywords: [旧文件]}
+      missing: []
+      submittable: false
+  - id: archive-012
+    input: "未来文件.pdf"
+    expected:
+      form_type: ARCHIVE
+      fields: {file_name: 未来文件.pdf, doc_type: OTHER, year: 2030, security_level: INTERNAL, retention_years: 5, project_id: null, keywords: [未来文件]}
+      missing: []
+      submittable: false
+  - id: archive-013
+    input: "公开通知.pdf"
+    expected:
+      form_type: ARCHIVE
+      fields: {file_name: 公开通知.pdf, doc_type: NOTICE, year: 2026, security_level: PUBLIC, retention_years: 1, project_id: null, keywords: [通知]}
+      missing: []
+      submittable: false
+  - id: archive-014
+    input: "合同.pdf"
+    context:
+      binding:
+        project_id: null
+    expected:
+      form_type: ARCHIVE
+      fields: {file_name: 合同.pdf, doc_type: CONTRACT, year: 2026, security_level: INTERNAL, retention_years: 5, project_id: null, keywords: [合同]}
+      missing: []
+      submittable: false
+  - id: archive-015
+    input: "无关键词.pdf"
+    expected:
+      form_type: ARCHIVE
+      fields: {file_name: 无关键词.pdf, doc_type: OTHER, year: 2026, security_level: INTERNAL, retention_years: 5, project_id: null, keywords: []}
+      missing: []
+      submittable: false

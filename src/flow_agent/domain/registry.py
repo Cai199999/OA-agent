@@ -7,12 +7,16 @@ from typing import Any, Callable
 
 from pydantic import BaseModel
 
+from flow_agent.domain.archive.rules import validate_archive
+from flow_agent.domain.archive.schema import ArchiveContext, ArchiveDraft
 from flow_agent.domain.leave.rules import validate_leave
 from flow_agent.domain.leave.schema import LeaveContext, LeaveDraft, ValidationReport
 from flow_agent.domain.matter.rules import validate_matter
 from flow_agent.domain.matter.schema import MatterContext, MatterDraft
 from flow_agent.domain.meeting.rules import validate_meeting
 from flow_agent.domain.meeting.schema import MeetingContext, MeetingDraft
+from flow_agent.domain.notice.rules import validate_notice
+from flow_agent.domain.notice.schema import NoticeContext, NoticeDraft
 from flow_agent.domain.purchase.rules import validate_purchase
 from flow_agent.domain.purchase.schema import PurchaseContext, PurchaseDraft
 from flow_agent.domain.seal.rules import validate_seal
@@ -44,6 +48,10 @@ DOMAINS: dict[str, FormDomain] = {
     "SEAL": FormDomain("SEAL", "SZ", SealDraft, SealContext, validate_seal),
     "PURCHASE": FormDomain(
         "PURCHASE", "CG", PurchaseDraft, PurchaseContext, validate_purchase
+    ),
+    "NOTICE": FormDomain("NOTICE", "TZ", NoticeDraft, NoticeContext, validate_notice),
+    "ARCHIVE": FormDomain(
+        "ARCHIVE", "GD", ArchiveDraft, ArchiveContext, validate_archive
     ),
 }
 

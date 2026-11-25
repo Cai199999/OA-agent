@@ -12,6 +12,8 @@ class FormType(StrEnum):
     MEETING = "MEETING"
     SEAL = "SEAL"
     PURCHASE = "PURCHASE"
+    NOTICE = "NOTICE"
+    ARCHIVE = "ARCHIVE"
     QUERY = "QUERY"
     UNKNOWN = "UNKNOWN"
 
@@ -97,3 +99,17 @@ class SealType(StrEnum):
 class PurchaseType(StrEnum):
     PURCHASE = "PURCHASE"
     REPAIR = "REPAIR"
+
+
+class NoticeScope(StrEnum):
+    PROJECT = "PROJECT"
+    BUILDING = "BUILDING"
+    ALL = "ALL"
+
+
+class ArchiveDocType(StrEnum):
+    CONTRACT = "CONTRACT"
+    REPORT = "REPORT"
+    NOTICE = "NOTICE"
+    MINUTES = "MINUTES"
+    OTHER = "OTHER"

@@ -14,6 +14,8 @@ from decimal import Decimal
 from typing import Any, Callable
 
 from flow_agent.common.errors import OaError
+from flow_agent.domain.archive.rules import validate_archive
+from flow_agent.domain.archive.schema import ArchiveContext, ArchiveDraft
 from flow_agent.domain.common.enums import (
     DocType,
     FormType,
@@ -28,6 +30,8 @@ from flow_agent.domain.matter.rules import validate_matter
 from flow_agent.domain.matter.schema import MatterContext, MatterDraft, MatterNumbering
 from flow_agent.domain.meeting.rules import validate_meeting
 from flow_agent.domain.meeting.schema import MeetingContext, MeetingDraft, MeetingRoom
+from flow_agent.domain.notice.rules import validate_notice
+from flow_agent.domain.notice.schema import NoticeContext, NoticeDraft
 from flow_agent.domain.purchase.rules import validate_purchase
 from flow_agent.domain.purchase.schema import PurchaseContext, PurchaseDraft
 from flow_agent.domain.seal.rules import validate_seal
@@ -46,6 +50,8 @@ from flow_agent.extraction.p2 import P2Extractor, postprocess_p2
 from flow_agent.extraction.postprocess import postprocess_matter, postprocess_prediction
 from flow_agent.generation.clarify import questions_for
 from flow_agent.retrieval.service import RetrievalService
+from flow_agent.services.dashboard import DashboardService
+from flow_agent.services.directory import DirectoryService
 from flow_agent.services.request_service import RequestService
 
 _CONFIRM_TTL_SECONDS = 600
@@ -238,6 +244,10 @@ class CanonicalService:
             "oa.profile.bind": self._profile_bind,
             "oa.meta.options": self._meta_options,
             "oa.knowledge.search": self._knowledge_search,
+            "oa.notice.draft": lambda *args: self._p3_draft("NOTICE", *args),
+            "oa.archive.draft": lambda *args: self._p3_draft("ARCHIVE", *args),
+            "oa.directory.query": self._directory_query,
+            "oa.dashboard.summary": self._dashboard_summary,
         }.get(task_type)
         if handler is None:
             raise OaError("CAPABILITY_NOT_FOUND", f"未知能力：{task_type}", 404)
@@ -512,6 +522,85 @@ class CanonicalService:
         task.add_event(
             "SUCCEEDED", {"formType": domain_key, "draftNo": view["draftNo"]}
         )
+        return task
+
+    def _p3_draft(
+        self,
+        domain_key: str,
+        input_data: dict[str, Any],
+        actor_id: str,
+        client_task_id: str | None,
+        trace_id: str | None,
+    ) -> CanonicalTask:
+        fields = input_data.get("fields") or input_data.get("draft")
+        if not isinstance(fields, dict) or not fields:
+            raise OaError(
+                "VALIDATION_ERROR",
+                f"{domain_key} 当前只支持结构化 fields 输入（自然语言抽取待接入）",
+                400,
+            )
+        context = _build_p3_context(domain_key, actor_id, input_data.get("context"))
+        draft_model, validator = {
+            "NOTICE": (NoticeDraft, validate_notice),
+            "ARCHIVE": (ArchiveDraft, validate_archive),
+        }[domain_key]
+        draft = draft_model.model_validate(fields)
+        report = validator(draft, context)
+        view = self.request_service.create_draft(
+            draft, context, actor_id, form_type=domain_key
+        )
+        task = self._task(actor_id)
+        task.status = "SUCCEEDED"
+        task.output = {
+            "draftNo": view["draftNo"],
+            "formType": domain_key,
+            "status": view["status"],
+            "submittable": report.submittable,
+            "fields": draft.model_dump(mode="json"),
+            "validation": view["validation"],
+            "approvalChain": view["approvalChain"],
+        }
+        task.updated_at = datetime.now(timezone.utc)
+        task.add_event(
+            "SUCCEEDED", {"formType": domain_key, "draftNo": view["draftNo"]}
+        )
+        return task
+
+    def _directory_query(
+        self,
+        input_data: dict[str, Any],
+        actor_id: str,
+        client_task_id: str | None,
+        trace_id: str | None,
+    ) -> CanonicalTask:
+        text = (
+            input_data.get("text")
+            or input_data.get("query")
+            or input_data.get("keyword")
+        )
+        items = DirectoryService().query(text)
+        task = self._task(actor_id)
+        task.status = "SUCCEEDED"
+        task.output = {"items": items, "total": len(items)}
+        task.updated_at = datetime.now(timezone.utc)
+        task.add_event("SUCCEEDED", {"total": len(items)})
+        return task
+
+    def _dashboard_summary(
+        self,
+        input_data: dict[str, Any],
+        actor_id: str,
+        client_task_id: str | None,
+        trace_id: str | None,
+    ) -> CanonicalTask:
+        summary = DashboardService(
+            session_factory=self.request_service.session_factory
+        ).summary()
+        task = self._task(actor_id)
+        task.status = "SUCCEEDED"
+        task.output = summary
+        task.updated_at = datetime.now(timezone.utc)
+        task.add_event("SUCCEEDED", {})
         return task
 
     def _submit(
@@ -962,6 +1051,28 @@ def _build_p2_context(
     )
 
 
+def _build_p3_context(domain_key: str, actor_id: str, context_payload: Any) -> Any:
+    if isinstance(context_payload, dict):
+        model = {"NOTICE": NoticeContext, "ARCHIVE": ArchiveContext}[domain_key]
+        return model.model_validate(context_payload)
+    binding = EmployeeBinding(
+        employee_no=actor_id,
+        dept_id="物业综合部",
+        position_id="综合主管",
+        project_id="P-3",
+        approver_actor_id="30010",
+        dept_head_actor_id="30011",
+        hr_actor_id="30012",
+        hr_head_actor_id="30013",
+        leader_actor_id="30014",
+        clearance=SecurityLevel.INTERNAL,
+    )
+    now = datetime.now(timezone.utc)
+    if domain_key == "NOTICE":
+        return NoticeContext(now=now, binding=binding)
+    return ArchiveContext(now=now, binding=binding)
+
+
 def _confirmation_fields(fields: dict[str, Any]) -> list[dict[str, str]]:
     return [
         {"label": key, "value": str(value)}
@@ -1112,6 +1223,42 @@ _CAPABILITIES = [
         "requiresConfirmation": False,
         "executionModes": ["SYNC"],
     },
+    {
+        "capabilityId": "oa.notice.draft",
+        "taskType": "oa.notice.draft",
+        "name": "公告/通知草稿",
+        "description": "结构化公告要素：范围、有效期、渠道、审批",
+        "readOnly": True,
+        "requiresConfirmation": False,
+        "executionModes": ["SYNC"],
+    },
+    {
+        "capabilityId": "oa.archive.draft",
+        "taskType": "oa.archive.draft",
+        "name": "文档归档元数据草稿",
+        "description": "结构化归档元数据：文种、年度、密级、保管期限",
+        "readOnly": True,
+        "requiresConfirmation": False,
+        "executionModes": ["SYNC"],
+    },
+    {
+        "capabilityId": "oa.directory.query",
+        "taskType": "oa.directory.query",
+        "name": "组织通讯录",
+        "description": "按项目/部门/岗位/姓名查询审批人",
+        "readOnly": True,
+        "requiresConfirmation": False,
+        "executionModes": ["SYNC"],
+    },
+    {
+        "capabilityId": "oa.dashboard.summary",
+        "taskType": "oa.dashboard.summary",
+        "name": "基础看板",
+        "description": "单据量、审批、知识卡、Outbox 只读聚合",
+        "readOnly": True,
+        "requiresConfirmation": False,
+        "executionModes": ["SYNC"],
+    },
 ]
 
 _PERMISSIONS = {
@@ -1132,5 +1279,9 @@ _PERMISSIONS = {
         "oa.profile.bind": ["BASE", "WORKER", "ADMIN"],
         "oa.meta.options": ["BASE", "WORKER", "ADMIN"],
         "oa.knowledge.search": ["BASE", "WORKER", "ADMIN"],
+        "oa.notice.draft": ["BASE", "WORKER", "ADMIN"],
+        "oa.archive.draft": ["BASE", "WORKER", "ADMIN"],
+        "oa.directory.query": ["BASE", "WORKER", "ADMIN"],
+        "oa.dashboard.summary": ["WORKER", "ADMIN"],
     },
 }

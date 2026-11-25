@@ -152,8 +152,16 @@
   - 报告 `docs/eval/2026-11-25-s7-retrieval-outbox.md`。
   - 未完成：Redis Stream/Kafka 适配；多实例分布式消费。
 
+- S8 已完成（2026-11-25）：
+  - `NOTICE` 公告/通知、`ARCHIVE` 归档元数据，各 15 条数据集；
+  - `DIRECTORY` 通讯录、`DASHBOARD` 看板只读；
+  - Canonical：`oa.notice.draft / oa.archive.draft / oa.directory.query / oa.dashboard.summary`；
+  - 单号 `TZ- / GD-`；7 个单据域 + 待办 + 看板完整；
+  - 报告 `docs/eval/2026-11-25-s8-p3-domains.md`；测试 `pytest` 130/130。
+  - 未完成：公告/归档自然语言抽取；底座 P3 路由。
+
 ## 下一步
 
-1. R4：标题语义归一化、主送别名、用印负例修正、扩评测集。
-2. S8：公告/归档/通讯录/看板（P3）。
+1. S8b：公告/归档自然语言抽取 + 底座路由。
+2. R4：标题语义归一化、主送别名、用印负例修正、扩评测集。
 3. S9：演示脚本、总报告、面试材料。
