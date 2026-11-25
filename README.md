@@ -119,6 +119,7 @@ H1/H2/H3 已实现，H4 已完成（2026-11-25，77/77 + 26/26 + 101/101），�
 | [`docs/eval/2026-11-25-notification-center.md`](docs/eval/2026-11-25-notification-center.md) | 底座站内通知、未读/已读、SSE 推送与 OA 接入 |
 | [`docs/eval/2026-11-25-production-hardening.md`](docs/eval/2026-11-25-production-hardening.md) | P0 生产化加固：签名身份、任务持久化、Outbox 重试、限流、指标 |
 | [`docs/10-上线检查清单.md`](docs/10-上线检查清单.md) | P0 加固、生产必配、启动/备份/回滚、上线门禁 |
+| [`docs/11-求职数字故事.md`](docs/11-求职数字故事.md) | 简历/面试用数字、故事线、追问回答、数字证据表 |
 | [`docs/adr/0001-底座冻结与零改动接入.md`](docs/adr/0001-底座冻结与零改动接入.md) | 初版冻结决策（部分被 ADR 0002 取代） |
 | [`docs/adr/0002-解冻与底座通用加固.md`](docs/adr/0002-解冻与底座通用加固.md) | 解冻决策、加固范围、重新冻结与验收 |
 | [`docs/adr/0003-业务范围与完整度策略.md`](docs/adr/0003-业务范围与完整度策略.md) | P1/P2/P3 范围、完整度口径、物业定位、端口调整 |
