@@ -4,7 +4,7 @@
 
 > 非结构化输入 → 结构化单据 → 硬规则校验 → 缺失追问 → 人工确认 → 落库 → 字段级证据 → 回放评测。
 
-当前状态：**S6 完成（2026-11-25）**。底座 `base-v1.1-2026-11-24` 已冻结且未改动；范围与边界已冻结（`docs/09`）；S0 骨架、S1 请假域、R1/R2/R3 迭代、S3 持久化与审批链、S4 公文/事项域、S5 底座接入、S6 P2 三域（Schema/规则/抽取/回放/Canonical）均已跑通。
+当前状态：**S6 完成（2026-11-25）**。底座 `base-v1.1-2026-11-24` 已冻结且未改动；范围与边界已冻结（`docs/09`）；S0 骨架、S1 请假域、R1/R2/R3 迭代、S3 持久化与审批链、S4 公文/事项域、S5 底座接入、S6 P2 三域（Schema/规则/抽取/回放/Canonical/底座路由）均已跑通。
 
 评测：
 - 请假 `leave-40`：R3 字段 **100%**、表单严格 **100%**、误放行 **0%**、追问 **0.25 轮**。
@@ -109,6 +109,7 @@ H1/H2/H3 已实现，H4 已完成（2026-11-25，77/77 + 26/26 + 101/101），�
 | [`docs/eval/2026-11-25-s5-base-integration.md`](docs/eval/2026-11-25-s5-base-integration.md) | S5 底座接入：10 项清单、路由、故障隔离、边界 |
 | [`docs/eval/2026-11-25-s6-p2-domains.md`](docs/eval/2026-11-25-s6-p2-domains.md) | S6a P2 三域：会议室/用印/采购 Schema、规则、服务、待办 |
 | [`docs/eval/2026-11-25-s6b-p2-extraction.md`](docs/eval/2026-11-25-s6b-p2-extraction.md) | S6b P2 自然语言抽取：三域 20 条回放、R0–R3、Canonical |
+| [`docs/eval/2026-11-25-s6c-p2-base-routing.md`](docs/eval/2026-11-25-s6c-p2-base-routing.md) | S6c P2 底座路由：15/15、101 E2E、看板 byAgent |
 | [`docs/adr/0001-底座冻结与零改动接入.md`](docs/adr/0001-底座冻结与零改动接入.md) | 初版冻结决策（部分被 ADR 0002 取代） |
 | [`docs/adr/0002-解冻与底座通用加固.md`](docs/adr/0002-解冻与底座通用加固.md) | 解冻决策、加固范围、重新冻结与验收 |
 | [`docs/adr/0003-业务范围与完整度策略.md`](docs/adr/0003-业务范围与完整度策略.md) | P1/P2/P3 范围、完整度口径、物业定位、端口调整 |
@@ -163,6 +164,7 @@ bash scripts/run-eval.sh --report-only --out eval/runs/2026-11-25-matter-r3
 # S5 底座接入（需底座 8600 已启动）
 python3 scripts/check-base-integration.py
 python3 scripts/check-base-routing.py
+python3 scripts/check-base-p2-routing.py
 python3 scripts/check-base-integration.py --uninstall
 ```
 

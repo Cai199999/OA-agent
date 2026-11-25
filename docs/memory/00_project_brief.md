@@ -136,9 +136,14 @@
   - R3 指标：会议室 96.88%/100%、用印 98.33%/95%、采购 97.78%/100%，误放行均 0；
   - Canonical 能力 `oa.meeting.draft / oa.seal.draft / oa.purchase.draft`；
   - 报告 `docs/eval/2026-11-25-s6b-p2-extraction.md`；测试 `pytest` 128/128。
+- S6c 已完成（2026-11-25）：
+  - P2 三域底座自然语言路由 **15/15**；
+  - 底座 26 smoke + 101 E2E 无回归；
+  - 看板 `byAgent` 自动出现 `oa-entry-agent`；
+  - 脚本 `scripts/check-base-p2-routing.py`；报告 `docs/eval/2026-11-25-s6c-p2-base-routing.md`。
 
 ## 下一步
 
-1. S6c：P2 三域在底座的自然语言路由抽查与演示脚本。
-2. R4：标题语义归一化、主送别名映射、扩评测集。
-3. S7：三路检索 + 知识沉淀 + outbox/Redis Stream。
+1. R4：标题语义归一化、主送别名、用印负例修正、扩评测集。
+2. S7：三路检索 + 知识沉淀 + outbox/Redis Stream。
+3. S8：公告/归档/通讯录/看板。
