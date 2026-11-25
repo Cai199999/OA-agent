@@ -176,7 +176,8 @@ def test_draft_submit_confirm_and_query(service: CanonicalService) -> None:
     assert draft["status"] == "SUCCEEDED"
     assert draft["output"]["submittable"] is True
     assert draft["output"]["retrieval"]
-    assert "/preview/drafts/" in draft["output"]["summary"]
+    assert draft["output"]["previewUrl"].startswith("http")
+    assert "/preview/drafts/" not in draft["output"]["summary"]
     draft_no = draft["output"]["draftNo"]
 
     again = service.execute(

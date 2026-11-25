@@ -220,7 +220,6 @@ def _base_css() -> str:
     .sign { display: flex; justify-content: space-between; margin-top: 46px; font-size: 13px; }
     .sign div { width: 30%; border-top: 1px solid #94a3b8; padding-top: 8px; text-align: center; color: #475569; }
     .footer { margin-top: 28px; font-size: 10px; color: #94a3b8; text-align: center; }
-    .evidence { font-size: 11px; color: #475569; word-break: break-all; }
     .status-line { margin-top: 10px; font-size: 12px; }
     @media print { .toolbar { display: none; } body { background: #fff; } .page { margin: 0; box-shadow: none; } }
     """
@@ -323,24 +322,6 @@ def _workflow_table(view: dict[str, Any]) -> str:
     )
 
 
-def _evidence_table(view: dict[str, Any]) -> str:
-    rows = []
-    for item in view.get("evidence") or []:
-        rows.append(
-            "<tr>"
-            f"<td>{_esc(item.get('fieldName'))}</td>"
-            f"<td>{_esc(item.get('sourceType'))}</td>"
-            f"<td class=\"evidence\">{_esc(str(item.get('value'))[:160])}</td>"
-            "</tr>"
-        )
-    if not rows:
-        return "<p>暂无证据。</p>"
-    return (
-        "<table><thead><tr><th>字段</th><th>来源</th><th>证据</th></tr></thead>"
-        f"<tbody>{''.join(rows)}</tbody></table>"
-    )
-
-
 def render_request(view: dict[str, Any]) -> str:
     form_type = view.get("formType") or "LEAVE"
     title = FORM_TITLES.get(form_type, "单据审批单")
@@ -364,8 +345,6 @@ def render_request(view: dict[str, Any]) -> str:
   {_validation_table(view)}
   <h2>审批链</h2>
   {_workflow_table(view)}
-  <h2>字段证据</h2>
-  {_evidence_table(view)}
   <div class="sign"><div>申请人签字</div><div>审批人签字</div><div>日期</div></div>
   <div class="footer">本页由 flow-agent 生成，数据为自造/脱敏演示数据；打印或另存 PDF 即为所见预览。</div>
 </div>

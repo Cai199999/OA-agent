@@ -988,11 +988,7 @@ def _decorate_view(view: dict[str, Any], kind: str = "requests") -> dict[str, An
     form_type = view.get("formType") or "LEAVE"
     decorated = dict(view)
     decorated["title"] = FORM_TITLES.get(form_type, "单据审批单")
-    decorated["summary"] = (
-        summary_for(view) + f"；预览：{preview_url(key, kind)}"
-        if key
-        else summary_for(view)
-    )
+    decorated["summary"] = summary_for(view)
     decorated["previewUrl"] = preview_url(key, kind) if key else ""
     return decorated
 
@@ -1003,11 +999,7 @@ def _decorate_output(
     key = view.get("requestNo") or view.get("draftNo") or ""
     form_type = view.get("formType") or "LEAVE"
     output["title"] = FORM_TITLES.get(form_type, "单据审批单")
-    output["summary"] = (
-        summary_for(view) + f"；预览：{preview_url(key, kind)}"
-        if key
-        else summary_for(view)
-    )
+    output["summary"] = summary_for(view)
     output["previewUrl"] = preview_url(key, kind) if key else ""
     return output
 
