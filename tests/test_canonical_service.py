@@ -1,0 +1,203 @@
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from flow_agent.domain.common.enums import (
+    DayPeriod,
+    DocType,
+    FormType,
+    LeaveType,
+    SecurityLevel,
+    Urgency,
+)
+from flow_agent.extraction.leave import Prediction
+from flow_agent.persistence.models import Base
+from flow_agent.services.canonical_service import CanonicalService
+from flow_agent.services.request_service import RequestService
+
+
+class FakeExtractor:
+    def extract(self, case):
+        return Prediction(
+            form_type=FormType.LEAVE,
+            fields={
+                "leave_type": LeaveType.PERSONAL,
+                "start_date": date(2026, 11, 30),
+                "end_date": date(2026, 11, 30),
+                "start_period": DayPeriod.FULL,
+                "end_period": DayPeriod.FULL,
+                "duration_days": Decimal("1"),
+                "reason": "家里有事",
+                "handover_actor_id": None,
+                "attachment_ids": [],
+                "retroactive": False,
+            },
+            missing_fields=[],
+            submittable=True,
+        )
+
+
+class FakeMatterExtractor:
+    def extract(self, case):
+        return Prediction(
+            form_type=FormType.MATTER,
+            fields={
+                "doc_type": DocType.REQUEST,
+                "title": "关于采购两台服务器的请示",
+                "addressee": ["信息中心"],
+                "cc": [],
+                "security_level": SecurityLevel.INTERNAL,
+                "urgency": Urgency.NORMAL,
+                "project_id": "P-3",
+                "reason": None,
+                "doc_number": None,
+            },
+            missing_fields=[],
+            submittable=True,
+        )
+
+
+@pytest.fixture
+def service() -> CanonicalService:
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    yield CanonicalService(
+        request_service=RequestService(factory),
+        extractor_factory=FakeExtractor,
+        matter_extractor_factory=FakeMatterExtractor,
+    )
+    engine.dispose()
+
+
+def test_card_and_manifest(service: CanonicalService) -> None:
+    card = service.card()
+    assert card["agentId"] == "oa-entry-agent"
+    assert any(
+        item["capabilityId"] == "oa.request.draft" for item in card["capabilities"]
+    )
+    assert any(
+        item["capabilityId"] == "oa.matter.draft" for item in card["capabilities"]
+    )
+    assert card["permissions"]["agentUse"] == "agent:oa-entry-agent:use"
+    assert "internalToken" not in str(card)
+
+    manifest = service.manifest()
+    assert manifest["forms"]["personalInfo"]["updateCapability"] == "oa.profile.bind"
+
+
+def test_draft_submit_confirm_and_query(service: CanonicalService) -> None:
+    draft = service.execute(
+        "oa.request.draft",
+        {"text": "下周一请一天事假，家里有事"},
+        "10001",
+        "client-draft-1",
+    )
+    assert draft["status"] == "SUCCEEDED"
+    assert draft["output"]["submittable"] is True
+    draft_no = draft["output"]["draftNo"]
+
+    again = service.execute(
+        "oa.request.draft",
+        {"text": "下周一请一天事假，家里有事"},
+        "10001",
+        "client-draft-1",
+    )
+    assert again["taskId"] == draft["taskId"]
+
+    pending = service.execute(
+        "oa.request.submit", {"draftNo": draft_no}, "10001", "client-submit-1"
+    )
+    assert pending["status"] == "WAITING_CONFIRM"
+    assert pending["confirmation"]["title"]
+    token = pending["confirmation"]["token"]
+    assert token
+
+    confirmed = service.confirm(pending["taskId"], token, "APPROVE", None, "10001")
+    assert confirmed["status"] == "SUCCEEDED"
+    request_no = confirmed["output"]["requestNo"]
+    assert request_no
+
+    queried = service.execute("oa.request.query", {"requestNo": request_no}, "10001")
+    assert queried["status"] == "SUCCEEDED"
+    assert queried["output"]["requestNo"] == request_no
+
+    todos = service.execute("oa.workflow.todo", {}, "10010")
+    assert todos["status"] == "SUCCEEDED"
+    assert len(todos["output"]["items"]) == 1
+
+
+def test_matter_draft(service: CanonicalService) -> None:
+    task = service.execute(
+        "oa.matter.draft",
+        {"text": "写个请示，申请采购两台服务器，报信息中心"},
+        "10001",
+    )
+    assert task["status"] == "SUCCEEDED"
+    assert task["output"]["formType"] == "MATTER"
+    assert task["output"]["fields"]["doc_type"] == "REQUEST"
+    assert task["output"]["submittable"] is True
+
+
+def test_submit_reject(service: CanonicalService) -> None:
+    draft = service.execute(
+        "oa.request.draft",
+        {"text": "下周一请一天事假，家里有事"},
+        "10001",
+    )
+    pending = service.execute(
+        "oa.request.submit",
+        {"draftNo": draft["output"]["draftNo"]},
+        "10001",
+        "client-submit-reject",
+    )
+    rejected = service.confirm(
+        pending["taskId"],
+        pending["confirmation"]["token"],
+        "REJECT",
+        "不提交",
+        "10001",
+    )
+    assert rejected["status"] == "REJECTED"
+    assert rejected["error"]["code"] == "CONFIRM_REJECTED"
+
+
+def test_cancel_pending_confirmation(service: CanonicalService) -> None:
+    draft = service.execute(
+        "oa.request.draft",
+        {"text": "下周一请一天事假，家里有事"},
+        "10001",
+    )
+    pending = service.execute(
+        "oa.request.submit",
+        {"draftNo": draft["output"]["draftNo"]},
+        "10001",
+        "client-submit-cancel",
+    )
+    cancelled = service.cancel_task(pending["taskId"], "10001", "不请了")
+    assert cancelled["status"] == "CANCELLED"
+
+
+def test_profile_and_meta(service: CanonicalService) -> None:
+    bound = service.execute(
+        "oa.profile.bind",
+        {"display_name": "张三", "employee_no": "E1001"},
+        "10001",
+    )
+    assert bound["status"] == "SUCCEEDED"
+    assert bound["output"]["display_name"] == "张三"
+
+    fetched = service.execute("oa.profile.get", {}, "10001")
+    assert fetched["output"]["employee_no"] == "E1001"
+
+    meta = service.execute("oa.meta.options", {}, "10001")
+    assert meta["status"] == "SUCCEEDED"
+    assert "ANNUAL" in meta["output"]["leaveTypes"]

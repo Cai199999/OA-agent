@@ -6,6 +6,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from flow_agent import __version__
+from flow_agent.api.agent_card import router as agent_card_router
+from flow_agent.api.canonical import router as canonical_router
 from flow_agent.api.health import router as health_router
 from flow_agent.api.oa import router as oa_router
 from flow_agent.common.errors import OaError
@@ -21,6 +23,8 @@ app = FastAPI(
 
 app.include_router(health_router)
 app.include_router(oa_router)
+app.include_router(agent_card_router)
+app.include_router(canonical_router)
 
 
 @app.exception_handler(OaError)

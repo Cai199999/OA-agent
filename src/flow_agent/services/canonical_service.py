@@ -1,0 +1,903 @@
+"""Canonical v1 任务服务：把 OA 能力包装成底座可调用的任务契约。
+
+任务状态在进程内保存，适合 S5 联调；生产化应落 Redis/MySQL。
+"""
+
+from __future__ import annotations
+
+import secrets
+import threading
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from typing import Any, Callable
+
+from flow_agent.common.errors import OaError
+from flow_agent.domain.common.enums import DocType, LeaveType, SecurityLevel
+from flow_agent.domain.leave.rules import validate_leave
+from flow_agent.domain.leave.schema import EmployeeBinding, LeaveContext, LeaveDraft
+from flow_agent.domain.matter.rules import blocking_fields as matter_blocking_fields
+from flow_agent.domain.matter.rules import validate_matter
+from flow_agent.domain.matter.schema import MatterContext, MatterDraft, MatterNumbering
+from flow_agent.eval.dataset import ExpectedLeave, ExpectedMatter, LeaveCase, MatterCase
+from flow_agent.extraction.leave import LeaveExtractor, Prediction
+from flow_agent.extraction.matter import MatterExtractor
+from flow_agent.extraction.postprocess import postprocess_matter, postprocess_prediction
+from flow_agent.generation.clarify import questions_for
+from flow_agent.services.request_service import RequestService
+
+_CONFIRM_TTL_SECONDS = 600
+
+
+def _iso(value: datetime) -> str:
+    return value.astimezone(timezone.utc).isoformat()
+
+
+@dataclass
+class CanonicalTask:
+    task_id: str
+    status: str = "PENDING"
+    output: dict[str, Any] | None = None
+    error: dict[str, Any] | None = None
+    confirmation: dict[str, Any] | None = None
+    confirmation_token: str | None = None
+    pending: dict[str, Any] | None = None
+    actor_id: str | None = None
+    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    expires_at: datetime | None = None
+    events: list[dict[str, Any]] = field(default_factory=list)
+
+    def add_event(self, status: str, payload: dict[str, Any] | None = None) -> None:
+        self.events.append(
+            {
+                "seq": len(self.events) + 1,
+                "type": "STATUS_CHANGED",
+                "status": status,
+                "payload": payload or {},
+                "createdAt": _iso(self.updated_at),
+            }
+        )
+
+
+class CanonicalTaskStore:
+    def __init__(self) -> None:
+        self._tasks: dict[str, CanonicalTask] = {}
+        self._lock = threading.Lock()
+
+    def put(self, task: CanonicalTask) -> None:
+        with self._lock:
+            self._tasks[task.task_id] = task
+
+    def get(self, task_id: str) -> CanonicalTask | None:
+        with self._lock:
+            return self._tasks.get(task_id)
+
+    def find_by_token(self, token: str) -> CanonicalTask | None:
+        with self._lock:
+            for task in self._tasks.values():
+                if task.confirmation_token == token:
+                    return task
+        return None
+
+
+class CanonicalService:
+    def __init__(
+        self,
+        request_service: RequestService | None = None,
+        extractor_factory: Callable[[], Any] | None = None,
+        matter_extractor_factory: Callable[[], Any] | None = None,
+        store: CanonicalTaskStore | None = None,
+    ) -> None:
+        self.request_service = request_service or RequestService()
+        self.extractor_factory = extractor_factory or LeaveExtractor
+        self.matter_extractor_factory = matter_extractor_factory or MatterExtractor
+        self.store = store or CanonicalTaskStore()
+        self._extractor: Any | None = None
+        self._matter_extractor: Any | None = None
+        self._bindings: dict[str, dict[str, Any]] = {}
+        self._client_tasks: dict[str, str] = {}
+
+    # ---------- 发现 ----------
+
+    def card(self) -> dict[str, Any]:
+        return {
+            "agentId": "oa-entry-agent",
+            "name": "协同办公入口 Agent",
+            "description": "请假、公文/事项入口：抽取、规则校验、确认、审批、证据",
+            "version": "1.0.0",
+            "protocol": "agent-task-v1",
+            "protocolVersion": "1.0",
+            "a2aCompatibility": "canonical-http",
+            "capabilities": _CAPABILITIES,
+            "endpoints": {
+                "health": "/health",
+                "ready": "/ready",
+                "tasks": "/agent/v1/tasks",
+                "manifest": "/agent/v1/manifest",
+            },
+            "features": {
+                "cancel": True,
+                "asyncDurability": "memory",
+                "confirmation": True,
+                "streaming": False,
+                "idempotency": True,
+            },
+            "permissions": _PERMISSIONS,
+        }
+
+    def manifest(self) -> dict[str, Any]:
+        return {
+            "agentId": "oa-entry-agent",
+            "forms": {
+                "personalInfo": {
+                    "version": "v1",
+                    "title": "OA 办公身份",
+                    "getCapability": "oa.profile.get",
+                    "updateCapability": "oa.profile.bind",
+                    "fields": [
+                        {
+                            "name": "employee_no",
+                            "label": "工号",
+                            "type": "string",
+                            "required": True,
+                        },
+                        {
+                            "name": "display_name",
+                            "label": "姓名",
+                            "type": "string",
+                            "required": True,
+                        },
+                        {
+                            "name": "dept_id",
+                            "label": "部门",
+                            "type": "string",
+                            "required": True,
+                        },
+                        {
+                            "name": "position_id",
+                            "label": "岗位",
+                            "type": "string",
+                            "required": True,
+                        },
+                        {
+                            "name": "approver_actor_id",
+                            "label": "直属审批人",
+                            "type": "string",
+                            "required": True,
+                        },
+                        {
+                            "name": "project_id",
+                            "label": "项目",
+                            "type": "string",
+                            "required": False,
+                        },
+                    ],
+                }
+            },
+        }
+
+    # ---------- 任务 ----------
+
+    def execute(
+        self,
+        task_type: str,
+        input_data: dict[str, Any],
+        actor_id: str,
+        client_task_id: str | None = None,
+        trace_id: str | None = None,
+    ) -> dict[str, Any]:
+        if client_task_id and client_task_id in self._client_tasks:
+            existing = self.store.get(self._client_tasks[client_task_id])
+            if existing is not None:
+                return self._view(existing)
+
+        handler = {
+            "oa.request.draft": self._draft,
+            "oa.matter.draft": self._matter_draft,
+            "oa.request.submit": self._submit,
+            "oa.request.query": self._query,
+            "oa.request.cancel": self._cancel,
+            "oa.workflow.todo": self._todo,
+            "oa.workflow.act": self._workflow_act,
+            "oa.profile.get": self._profile_get,
+            "oa.profile.bind": self._profile_bind,
+            "oa.meta.options": self._meta_options,
+        }.get(task_type)
+        if handler is None:
+            raise OaError("CAPABILITY_NOT_FOUND", f"未知能力：{task_type}", 404)
+
+        task = handler(input_data or {}, actor_id, client_task_id, trace_id)
+        if client_task_id:
+            self._client_tasks[client_task_id] = task.task_id
+        return self._view(task)
+
+    def get_task(self, task_id: str) -> dict[str, Any]:
+        task = self.store.get(task_id)
+        if task is None:
+            raise OaError("TASK_NOT_FOUND", f"任务不存在：{task_id}", 404)
+        self._check_expiry(task)
+        return self._view(task)
+
+    def events(self, task_id: str, after_seq: int = 0) -> dict[str, Any]:
+        task = self.store.get(task_id)
+        if task is None:
+            raise OaError("TASK_NOT_FOUND", f"任务不存在：{task_id}", 404)
+        items = [item for item in task.events if item["seq"] > after_seq]
+        return {
+            "items": items,
+            "nextSeq": items[-1]["seq"] if items else after_seq,
+            "terminal": task.status in {"SUCCEEDED", "FAILED", "REJECTED", "CANCELLED"},
+        }
+
+    def confirm(
+        self,
+        task_id: str,
+        token: str,
+        decision: str,
+        comment: str | None,
+        actor_id: str,
+    ) -> dict[str, Any]:
+        task = self.store.get(task_id)
+        if task is None:
+            raise OaError("TASK_NOT_FOUND", f"任务不存在：{task_id}", 404)
+        if task.status != "WAITING_CONFIRM":
+            raise OaError(
+                "TASK_STATE_CONFLICT", f"任务当前状态不可确认：{task.status}", 409
+            )
+        if not token or token != task.confirmation_token:
+            raise OaError("CONFIRM_TOKEN_INVALID", "确认令牌无效", 409)
+        if decision.upper() != "APPROVE":
+            task.status = "REJECTED"
+            task.error = {
+                "code": "CONFIRM_REJECTED",
+                "category": "USER_REJECTED",
+                "retryable": False,
+                "message": "用户拒绝确认",
+            }
+            task.confirmation = _closed_confirmation(task.confirmation, "REJECTED")
+            task.updated_at = datetime.now(timezone.utc)
+            task.add_event("REJECTED", {"comment": comment})
+            return self._view(task)
+
+        try:
+            output = self._execute_pending(task, actor_id, comment)
+            task.status = "SUCCEEDED"
+            task.output = output
+            task.error = None
+            task.confirmation = _closed_confirmation(task.confirmation, "APPROVED")
+            task.updated_at = datetime.now(timezone.utc)
+            task.add_event("SUCCEEDED", {})
+        except OaError as exc:
+            task.status = "FAILED"
+            task.error = {
+                "code": exc.code,
+                "category": "VALIDATION" if exc.status_code == 422 else "INTERNAL",
+                "retryable": False,
+                "message": exc.message,
+            }
+            task.confirmation = _closed_confirmation(task.confirmation, "FAILED")
+            task.updated_at = datetime.now(timezone.utc)
+            task.add_event("FAILED", {"message": exc.message})
+        return self._view(task)
+
+    def cancel_task(
+        self, task_id: str, actor_id: str, reason: str | None
+    ) -> dict[str, Any]:
+        task = self.store.get(task_id)
+        if task is None:
+            raise OaError("TASK_NOT_FOUND", f"任务不存在：{task_id}", 404)
+        if task.status in {"SUCCEEDED", "FAILED", "REJECTED", "CANCELLED"}:
+            raise OaError("TASK_STATE_CONFLICT", f"任务已终态：{task.status}", 409)
+        draft_no = (task.output or {}).get("draftNo") if task.output else None
+        if task.pending and task.pending.get("kind") == "submit":
+            draft_no = task.pending.get("draftNo")
+        if draft_no:
+            try:
+                self.request_service.cancel(draft_no, actor_id, reason)
+            except OaError:
+                pass
+        task.status = "CANCELLED"
+        if task.confirmation:
+            task.confirmation = _closed_confirmation(task.confirmation, "CANCELLED")
+        task.updated_at = datetime.now(timezone.utc)
+        task.add_event("CANCELLED", {"reason": reason})
+        return self._view(task)
+
+    # ---------- 能力实现 ----------
+
+    def _draft(
+        self,
+        input_data: dict[str, Any],
+        actor_id: str,
+        client_task_id: str | None,
+        trace_id: str | None,
+    ) -> CanonicalTask:
+        text = _text_input(input_data)
+        if not text:
+            raise OaError("VALIDATION_ERROR", "缺少 text", 400)
+        context = _build_leave_context(actor_id, text, input_data.get("context"))
+        case = LeaveCase(
+            id=f"canonical-{uuid.uuid4().hex[:8]}",
+            input=text,
+            now=context.now,
+            timezone=context.timezone,
+            context=context,
+            expected=ExpectedLeave(fields={}, missing=[], submittable=True),
+        )
+        try:
+            prediction = self._get_extractor().extract(case)
+        except Exception as exc:  # noqa: BLE001
+            raise OaError("DEPENDENCY", f"抽取服务不可用：{exc}", 503) from exc
+        prediction = postprocess_prediction(prediction, case)
+        draft = LeaveDraft(**prediction.fields)
+        report = validate_leave(draft, context)
+        questions = questions_for(report, draft) if report.blocking else []
+        view = self.request_service.create_draft(draft, context, actor_id)
+        task = self._task(actor_id)
+        task.status = "SUCCEEDED"
+        task.output = {
+            "draftNo": view["draftNo"],
+            "status": view["status"],
+            "submittable": report.submittable,
+            "fields": view["fields"],
+            "validation": view["validation"],
+            "questions": [
+                {
+                    "field": question.field,
+                    "text": question.text,
+                    "options": question.options,
+                }
+                for question in questions
+            ],
+            "approvalChain": view["approvalChain"],
+        }
+        task.updated_at = datetime.now(timezone.utc)
+        task.add_event("SUCCEEDED", {"draftNo": view["draftNo"]})
+        return task
+
+    def _matter_draft(
+        self,
+        input_data: dict[str, Any],
+        actor_id: str,
+        client_task_id: str | None,
+        trace_id: str | None,
+    ) -> CanonicalTask:
+        text = _text_input(input_data)
+        if not text:
+            raise OaError("VALIDATION_ERROR", "缺少 text", 400)
+        context = _build_matter_context(actor_id, text, input_data.get("context"))
+        case = MatterCase(
+            id=f"canonical-matter-{uuid.uuid4().hex[:8]}",
+            input=text,
+            now=context.now,
+            timezone=context.timezone,
+            context=context,
+            expected=ExpectedMatter(fields={}, missing=[], submittable=True),
+        )
+        try:
+            prediction = self._get_matter_extractor().extract(case)
+        except Exception as exc:  # noqa: BLE001
+            raise OaError("DEPENDENCY", f"公文抽取服务不可用：{exc}", 503) from exc
+        prediction = postprocess_matter(prediction, case)
+        draft = MatterDraft(**prediction.fields)
+        report = validate_matter(draft, context)
+        missing = matter_blocking_fields(report, draft) if report.blocking else []
+        task = self._task(actor_id)
+        task.status = "SUCCEEDED"
+        task.output = {
+            "formType": "MATTER",
+            "submittable": report.submittable,
+            "fields": draft.model_dump(mode="json"),
+            "validation": [
+                {
+                    "ruleCode": item.rule_code,
+                    "severity": item.severity.value,
+                    "ok": item.ok,
+                    "message": item.message,
+                    "field": item.field,
+                }
+                for item in report.outcomes
+            ],
+            "questions": [
+                {"field": field, "text": f"请补充{field}"} for field in missing
+            ],
+            "missing": missing,
+            "approvalChain": [node.model_dump() for node in report.approval_chain],
+        }
+        task.updated_at = datetime.now(timezone.utc)
+        task.add_event("SUCCEEDED", {"formType": "MATTER"})
+        return task
+
+    def _submit(
+        self,
+        input_data: dict[str, Any],
+        actor_id: str,
+        client_task_id: str | None,
+        trace_id: str | None,
+    ) -> CanonicalTask:
+        draft_no = input_data.get("draftNo") or input_data.get("draft_no")
+        if not draft_no:
+            raise OaError("VALIDATION_ERROR", "缺少 draftNo", 400)
+        draft = self.request_service.get(str(draft_no))
+        task = self._task(actor_id)
+        task.status = "WAITING_CONFIRM"
+        task.output = {"draftNo": draft["draftNo"], "fields": draft["fields"]}
+        token = secrets.token_urlsafe(24)
+        task.confirmation_token = token
+        task.expires_at = datetime.now(timezone.utc) + timedelta(
+            seconds=_CONFIRM_TTL_SECONDS
+        )
+        task.confirmation = {
+            "token": token,
+            "title": "确认提交请假单",
+            "riskLevel": "MEDIUM",
+            "status": "PENDING",
+            "fields": _confirmation_fields(draft["fields"]),
+            "expiresAt": _iso(task.expires_at),
+        }
+        task.pending = {
+            "kind": "submit",
+            "draftNo": draft["draftNo"],
+            "clientTaskId": client_task_id or f"canonical-{task.task_id}",
+        }
+        task.updated_at = datetime.now(timezone.utc)
+        task.add_event("WAITING_CONFIRM", {"draftNo": draft["draftNo"]})
+        return task
+
+    def _query(
+        self,
+        input_data: dict[str, Any],
+        actor_id: str,
+        client_task_id: str | None,
+        trace_id: str | None,
+    ) -> CanonicalTask:
+        request_no = input_data.get("requestNo") or input_data.get("request_no")
+        if not request_no:
+            raise OaError("VALIDATION_ERROR", "缺少 requestNo", 400)
+        view = self.request_service.get(str(request_no))
+        task = self._task(actor_id)
+        task.status = "SUCCEEDED"
+        task.output = view
+        task.updated_at = datetime.now(timezone.utc)
+        task.add_event("SUCCEEDED", {"requestNo": view.get("requestNo")})
+        return task
+
+    def _cancel(
+        self,
+        input_data: dict[str, Any],
+        actor_id: str,
+        client_task_id: str | None,
+        trace_id: str | None,
+    ) -> CanonicalTask:
+        key = (
+            input_data.get("requestNo")
+            or input_data.get("request_no")
+            or input_data.get("draftNo")
+            or input_data.get("draft_no")
+        )
+        if not key:
+            raise OaError("VALIDATION_ERROR", "缺少 requestNo 或 draftNo", 400)
+        view = self.request_service.get(str(key))
+        task = self._task(actor_id)
+        task.status = "WAITING_CONFIRM"
+        task.output = {"draftNo": view["draftNo"], "requestNo": view["requestNo"]}
+        token = secrets.token_urlsafe(24)
+        task.confirmation_token = token
+        task.expires_at = datetime.now(timezone.utc) + timedelta(
+            seconds=_CONFIRM_TTL_SECONDS
+        )
+        task.confirmation = {
+            "token": token,
+            "title": "确认取消单据",
+            "riskLevel": "MEDIUM",
+            "status": "PENDING",
+            "fields": [
+                {"label": "单据号", "value": view.get("requestNo") or view["draftNo"]},
+                {"label": "当前状态", "value": view["status"]},
+            ],
+            "expiresAt": _iso(task.expires_at),
+        }
+        task.pending = {"kind": "cancel", "key": str(key)}
+        task.updated_at = datetime.now(timezone.utc)
+        task.add_event("WAITING_CONFIRM", {"key": str(key)})
+        return task
+
+    def _todo(
+        self,
+        input_data: dict[str, Any],
+        actor_id: str,
+        client_task_id: str | None,
+        trace_id: str | None,
+    ) -> CanonicalTask:
+        items = self.request_service.list_todos(actor_id)
+        task = self._task(actor_id)
+        task.status = "SUCCEEDED"
+        task.output = {"items": items, "total": len(items)}
+        task.updated_at = datetime.now(timezone.utc)
+        task.add_event("SUCCEEDED", {"total": len(items)})
+        return task
+
+    def _workflow_act(
+        self,
+        input_data: dict[str, Any],
+        actor_id: str,
+        client_task_id: str | None,
+        trace_id: str | None,
+    ) -> CanonicalTask:
+        request_no = input_data.get("requestNo") or input_data.get("request_no")
+        action = str(input_data.get("action") or "").upper()
+        if not request_no or action not in {"APPROVE", "REJECT", "RETURN"}:
+            raise OaError(
+                "VALIDATION_ERROR",
+                "需要 requestNo 和 action(APPROVE/REJECT/RETURN)",
+                400,
+            )
+        view = self.request_service.get(str(request_no))
+        task = self._task(actor_id)
+        task.status = "WAITING_CONFIRM"
+        task.output = {"requestNo": view["requestNo"], "action": action}
+        token = secrets.token_urlsafe(24)
+        task.confirmation_token = token
+        task.expires_at = datetime.now(timezone.utc) + timedelta(
+            seconds=_CONFIRM_TTL_SECONDS
+        )
+        task.confirmation = {
+            "token": token,
+            "title": f"确认审批动作：{action}",
+            "riskLevel": "HIGH",
+            "status": "PENDING",
+            "fields": [
+                {"label": "单据号", "value": view.get("requestNo")},
+                {"label": "动作", "value": action},
+                {"label": "意见", "value": str(input_data.get("comment") or "")},
+            ],
+            "expiresAt": _iso(task.expires_at),
+        }
+        task.pending = {
+            "kind": "workflow_act",
+            "requestNo": str(request_no),
+            "action": action,
+            "comment": input_data.get("comment"),
+        }
+        task.updated_at = datetime.now(timezone.utc)
+        task.add_event("WAITING_CONFIRM", {"action": action})
+        return task
+
+    def _profile_get(
+        self,
+        input_data: dict[str, Any],
+        actor_id: str,
+        client_task_id: str | None,
+        trace_id: str | None,
+    ) -> CanonicalTask:
+        task = self._task(actor_id)
+        task.status = "SUCCEEDED"
+        task.output = self._bindings.get(actor_id, _default_profile(actor_id))
+        task.updated_at = datetime.now(timezone.utc)
+        task.add_event("SUCCEEDED", {})
+        return task
+
+    def _profile_bind(
+        self,
+        input_data: dict[str, Any],
+        actor_id: str,
+        client_task_id: str | None,
+        trace_id: str | None,
+    ) -> CanonicalTask:
+        profile = {**_default_profile(actor_id), **input_data, "actorId": actor_id}
+        self._bindings[actor_id] = profile
+        task = self._task(actor_id)
+        task.status = "SUCCEEDED"
+        task.output = profile
+        task.updated_at = datetime.now(timezone.utc)
+        task.add_event("SUCCEEDED", {"bound": True})
+        return task
+
+    def _meta_options(
+        self,
+        input_data: dict[str, Any],
+        actor_id: str,
+        client_task_id: str | None,
+        trace_id: str | None,
+    ) -> CanonicalTask:
+        task = self._task(actor_id)
+        task.status = "SUCCEEDED"
+        task.output = {
+            "leaveTypes": [item.value for item in LeaveType],
+            "docTypes": [item.value for item in DocType],
+            "securityLevels": [item.value for item in SecurityLevel],
+        }
+        task.updated_at = datetime.now(timezone.utc)
+        task.add_event("SUCCEEDED", {})
+        return task
+
+    # ---------- 内部 ----------
+
+    def _task(self, actor_id: str) -> CanonicalTask:
+        task = CanonicalTask(task_id=f"oa_{uuid.uuid4().hex[:16]}", actor_id=actor_id)
+        raw = task.task_id + str(task.created_at.timestamp())
+        task.confirmation_token = None
+        self.store.put(task)
+        return task
+
+    def _get_extractor(self) -> Any:
+        if self._extractor is None:
+            self._extractor = self.extractor_factory()
+        return self._extractor
+
+    def _get_matter_extractor(self) -> Any:
+        if self._matter_extractor is None:
+            self._matter_extractor = self.matter_extractor_factory()
+        return self._matter_extractor
+
+    def _execute_pending(
+        self, task: CanonicalTask, actor_id: str, comment: str | None
+    ) -> dict[str, Any]:
+        pending = task.pending or {}
+        kind = pending.get("kind")
+        if kind == "submit":
+            return self.request_service.submit(
+                pending["draftNo"], pending["clientTaskId"], confirmed=True
+            )
+        if kind == "cancel":
+            return self.request_service.cancel(pending["key"], actor_id, comment)
+        if kind == "workflow_act":
+            action = pending["action"]
+            if action == "APPROVE":
+                return self.request_service.approve(
+                    pending["requestNo"], actor_id, pending.get("comment")
+                )
+            if action == "REJECT":
+                return self.request_service.reject(
+                    pending["requestNo"], actor_id, pending.get("comment")
+                )
+            return self.request_service.return_for_revision(
+                pending["requestNo"], actor_id, pending.get("comment")
+            )
+        raise OaError("TASK_STATE_CONFLICT", "待确认动作无效", 409)
+
+    def _check_expiry(self, task: CanonicalTask) -> None:
+        if (
+            task.status == "WAITING_CONFIRM"
+            and task.expires_at is not None
+            and datetime.now(timezone.utc) > task.expires_at
+        ):
+            task.status = "FAILED"
+            task.error = {
+                "code": "CONFIRM_EXPIRED",
+                "category": "TIMEOUT",
+                "retryable": False,
+                "message": "确认令牌已过期",
+            }
+            task.confirmation = _closed_confirmation(task.confirmation, "EXPIRED")
+            task.updated_at = datetime.now(timezone.utc)
+            task.add_event("FAILED", {"message": "确认令牌已过期"})
+            self.store.put(task)
+
+    def _view(self, task: CanonicalTask) -> dict[str, Any]:
+        return {
+            "taskId": task.task_id,
+            "status": task.status,
+            "output": task.output,
+            "error": task.error,
+            "confirmation": task.confirmation,
+            "confirmationExpiresAt": _iso(task.expires_at) if task.expires_at else None,
+            "progress": 100 if task.status == "SUCCEEDED" else 0,
+            "currentStep": task.status,
+            "cancelSupported": True,
+            "events": task.events,
+        }
+
+
+def _text_input(input_data: dict[str, Any]) -> str | None:
+    for key in ("text", "message", "content", "query"):
+        value = input_data.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def _build_leave_context(
+    actor_id: str, text: str, context_payload: Any
+) -> LeaveContext:
+    if isinstance(context_payload, dict):
+        return LeaveContext.model_validate(context_payload)
+    binding = EmployeeBinding(
+        employee_no=actor_id,
+        dept_id="物业综合部",
+        position_id="综合主管",
+        project_id="P-3",
+        approver_actor_id="10010",
+        dept_head_actor_id="10011",
+        hr_actor_id="10012",
+        hr_head_actor_id="10013",
+        leader_actor_id="10014",
+        clearance=SecurityLevel.INTERNAL,
+    )
+    return LeaveContext(
+        now=datetime.now(timezone.utc),
+        timezone="Asia/Shanghai",
+        binding=binding,
+        leave_balance={
+            LeaveType.ANNUAL: 20,
+            LeaveType.SICK: 10,
+            LeaveType.PERSONAL: 10,
+            LeaveType.COMPENSATORY: 10,
+            LeaveType.MARRIAGE: 3,
+            LeaveType.PATERNITY: 15,
+            LeaveType.BEREAVEMENT: 3,
+        },
+        project_staff_count=3,
+        project_min_staffing=2,
+        directory={"李四": "10020", "王五": "10021"},
+        source_text=text,
+    )
+
+
+def _build_matter_context(
+    actor_id: str, text: str, context_payload: Any
+) -> MatterContext:
+    if isinstance(context_payload, dict):
+        return MatterContext.model_validate(context_payload)
+    binding = EmployeeBinding(
+        employee_no=actor_id,
+        dept_id="物业综合部",
+        position_id="综合主管",
+        project_id="P-3",
+        approver_actor_id="20010",
+        dept_head_actor_id="20011",
+        hr_actor_id="20012",
+        hr_head_actor_id="20013",
+        leader_actor_id="20014",
+        clearance=SecurityLevel.INTERNAL,
+    )
+    return MatterContext(
+        now=datetime.now(timezone.utc),
+        timezone="Asia/Shanghai",
+        binding=binding,
+        directory={
+            "信息中心": "30001",
+            "业委会": "30002",
+            "供应商甲公司": "30003",
+            "项目三部": "30004",
+            "公司领导": "30005",
+            "财务部": "30006",
+        },
+        numbering=MatterNumbering(dept_code="物"),
+        source_text=text,
+    )
+
+
+def _confirmation_fields(fields: dict[str, Any]) -> list[dict[str, str]]:
+    return [
+        {"label": key, "value": str(value)}
+        for key, value in fields.items()
+        if value not in (None, "", [])
+    ][:12]
+
+
+def _default_profile(actor_id: str) -> dict[str, Any]:
+    return {
+        "actorId": actor_id,
+        "employee_no": actor_id,
+        "display_name": f"员工{actor_id}",
+        "dept_id": "物业综合部",
+        "position_id": "综合主管",
+        "approver_actor_id": "10010",
+        "project_id": "P-3",
+    }
+
+
+def _closed_confirmation(
+    confirmation: dict[str, Any] | None, status: str
+) -> dict[str, Any] | None:
+    if confirmation is None:
+        return None
+    return {**confirmation, "status": status}
+
+
+_CAPABILITIES = [
+    {
+        "capabilityId": "oa.request.draft",
+        "taskType": "oa.request.draft",
+        "name": "生成单据草稿",
+        "description": "从自然语言抽取请假单草稿，返回字段、规则结果、追问",
+        "readOnly": True,
+        "requiresConfirmation": False,
+        "executionModes": ["SYNC"],
+    },
+    {
+        "capabilityId": "oa.matter.draft",
+        "taskType": "oa.matter.draft",
+        "name": "生成公文草稿",
+        "description": "从自然语言抽取公文要素，返回字段、规则结果、追问",
+        "readOnly": True,
+        "requiresConfirmation": False,
+        "executionModes": ["SYNC"],
+    },
+    {
+        "capabilityId": "oa.request.submit",
+        "taskType": "oa.request.submit",
+        "name": "提交单据",
+        "description": "用户确认后提交草稿，进入串行审批",
+        "readOnly": False,
+        "requiresConfirmation": True,
+        "executionModes": ["SYNC"],
+    },
+    {
+        "capabilityId": "oa.request.query",
+        "taskType": "oa.request.query",
+        "name": "查询单据",
+        "readOnly": True,
+        "requiresConfirmation": False,
+        "executionModes": ["SYNC"],
+    },
+    {
+        "capabilityId": "oa.request.cancel",
+        "taskType": "oa.request.cancel",
+        "name": "取消单据",
+        "readOnly": False,
+        "requiresConfirmation": True,
+        "executionModes": ["SYNC"],
+    },
+    {
+        "capabilityId": "oa.workflow.todo",
+        "taskType": "oa.workflow.todo",
+        "name": "待办与已办",
+        "description": "待我审批/我发起/已办",
+        "readOnly": True,
+        "requiresConfirmation": False,
+        "executionModes": ["SYNC"],
+    },
+    {
+        "capabilityId": "oa.workflow.act",
+        "taskType": "oa.workflow.act",
+        "name": "审批动作",
+        "description": "通过/驳回/退回",
+        "readOnly": False,
+        "requiresConfirmation": True,
+        "executionModes": ["SYNC"],
+    },
+    {
+        "capabilityId": "oa.profile.get",
+        "taskType": "oa.profile.get",
+        "name": "读取办公身份",
+        "readOnly": True,
+        "requiresConfirmation": False,
+        "executionModes": ["SYNC"],
+    },
+    {
+        "capabilityId": "oa.profile.bind",
+        "taskType": "oa.profile.bind",
+        "name": "绑定办公身份",
+        "readOnly": False,
+        "requiresConfirmation": False,
+        "executionModes": ["SYNC"],
+    },
+    {
+        "capabilityId": "oa.meta.options",
+        "taskType": "oa.meta.options",
+        "name": "枚举元数据",
+        "readOnly": True,
+        "requiresConfirmation": False,
+        "executionModes": ["SYNC"],
+    },
+]
+
+_PERMISSIONS = {
+    "agentUse": "agent:oa-entry-agent:use",
+    "agentUseRoles": ["BASE", "WORKER", "ADMIN"],
+    "capabilities": {
+        "oa.request.draft": ["BASE", "WORKER", "ADMIN"],
+        "oa.matter.draft": ["BASE", "WORKER", "ADMIN"],
+        "oa.request.submit": ["BASE", "WORKER", "ADMIN"],
+        "oa.request.query": ["BASE", "WORKER", "ADMIN"],
+        "oa.request.cancel": ["BASE", "WORKER", "ADMIN"],
+        "oa.workflow.todo": ["BASE", "WORKER", "ADMIN"],
+        "oa.workflow.act": ["WORKER", "ADMIN"],
+        "oa.profile.get": ["BASE", "WORKER", "ADMIN"],
+        "oa.profile.bind": ["BASE", "WORKER", "ADMIN"],
+        "oa.meta.options": ["BASE", "WORKER", "ADMIN"],
+    },
+}

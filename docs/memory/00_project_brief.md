@@ -115,8 +115,16 @@
   - 人工修改 diff：`fa_field_edit` + `PATCH /api/v1/oa/drafts/{no}`，追加 HUMAN 证据；
   - 迁移 `556a7f0e7d95`；测试 `pytest` 96/96。
 
+- S5 已完成（2026-11-25）：
+  - Agent Card + `/agent/v1/manifest`；Canonical v1 `tasks/get/events/confirm/cancel`；
+  - 内部令牌 + `X-Actor-Id`；底座 H1/H2/H3 全部消费成功；
+  - 安装 → 草稿 → 提交确认 → 查询 → 取消 → 重启恢复 → 故障隔离 → 卸载全部验证；
+  - 底座 101 E2E + 26 smoke 全过；20 条路由 19/20；证据 17/17；
+  - 脚本 `check-base-integration.py`、`check-base-routing.py`；报告 `docs/eval/2026-11-25-s5-base-integration.md`；
+  - 测试 `pytest` 106/106。
+
 ## 下一步
 
-1. S5：Agent Card + Canonical v1 + 内部令牌 + 底座安装/确认链路。
-2. S6：P2 完整度（会议室/用印/采购/待办）。
-3. R4：标题语义归一化、主送别名映射、扩评测集。
+1. S6：P2 完整度（会议室/用印/采购/待办）；公文的持久化/提交/审批。
+2. R4：标题语义归一化、主送别名映射、扩评测集。
+3. S7：三路检索 + 知识沉淀 + outbox/Redis Stream。
