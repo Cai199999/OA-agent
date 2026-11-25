@@ -9,7 +9,9 @@ from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, Field
 
 from flow_agent.api.security import require_actor, require_internal_token
+from flow_agent.config import get_settings
 from flow_agent.services.canonical_service import CanonicalService
+from flow_agent.services.canonical_store import SqlCanonicalTaskStore
 
 router = APIRouter(prefix="/agent/v1", tags=["canonical"])
 
@@ -34,7 +36,10 @@ class CancelRequest(BaseModel):
 
 @lru_cache(maxsize=1)
 def get_canonical_service() -> CanonicalService:
-    return CanonicalService()
+    # 测试环境继续用内存 store；运行态落库，重启后仍可查询/确认。
+    if get_settings().app_env == "test":
+        return CanonicalService()
+    return CanonicalService(store=SqlCanonicalTaskStore())
 
 
 @router.post("/tasks", dependencies=[Depends(require_internal_token)])

@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from flow_agent.config import get_settings
 from flow_agent.persistence.db import get_session_factory
 from flow_agent.persistence.models import (
     KnowledgeCard,
@@ -19,6 +20,8 @@ from flow_agent.persistence.models import (
     Request,
     utcnow,
 )
+from flow_agent.preview.renderer import FORM_TITLES, preview_url, summary_for
+from flow_agent.services.notifier import Notifier
 
 
 def record_outbox(
@@ -40,6 +43,10 @@ def record_outbox(
     return event
 
 
+def _preview_base() -> str:
+    return get_settings().preview_base_url.rstrip("/")
+
+
 def _keywords(fields: dict[str, Any]) -> list[str]:
     values: list[str] = []
     for value in fields.values():
@@ -56,8 +63,13 @@ def _keywords(fields: dict[str, Any]) -> list[str]:
 
 
 class OutboxWorker:
-    def __init__(self, session_factory: sessionmaker[Session] | None = None) -> None:
+    def __init__(
+        self,
+        session_factory: sessionmaker[Session] | None = None,
+        notifier: Notifier | None = None,
+    ) -> None:
         self.session_factory = session_factory or get_session_factory()
+        self.notifier = notifier or Notifier()
 
     def process_once(self, limit: int = 50) -> dict[str, int]:
         processed = 0
@@ -93,20 +105,31 @@ class OutboxWorker:
         return {"processed": processed, "skipped": skipped, "failed": failed}
 
     def _handle(self, session: Session, event: OutboxEvent) -> bool:
-        if event.event_type != "request.decided":
+        if event.event_type not in {"request.submitted", "request.decided"}:
             return False
         request = session.get(Request, int(event.aggregate_id))
         if request is None:
             return False
+
+        # 提交或中间节点通过：通知当前待审批人。
+        if request.status == "PENDING_APPROVAL":
+            self._notify_current_node(request)
+            return True
+
+        if event.event_type != "request.decided":
+            return False
         if request.status not in {"APPROVED", "REJECTED", "RETURNED"}:
             return False
+
+        payload = event.payload_json or {}
+        comment = payload.get("comment") or ""
+        self._notify_applicant(request, comment)
+
         existing = session.execute(
             select(KnowledgeCard).where(KnowledgeCard.source_event_id == event.event_id)
         ).scalar_one_or_none()
         if existing is not None:
             return True
-        payload = event.payload_json or {}
-        comment = payload.get("comment") or ""
         fields = {item.field_name: item.field_value for item in request.fields}
         card = KnowledgeCard(
             card_id=f"kb_{uuid.uuid4().hex}",
@@ -137,6 +160,66 @@ class OutboxWorker:
         session.add(card)
         session.flush()
         return True
+
+    def _notify_current_node(self, request: Request) -> None:
+        node = next(
+            (
+                item
+                for item in request.workflow_nodes
+                if item.seq == request.current_node_seq
+            ),
+            None,
+        )
+        if node is None or not node.actor_id:
+            return
+        fields = {item.field_name: item.field_value for item in request.fields}
+        title = FORM_TITLES.get(request.form_type, "OA 单据")
+        self._send(
+            recipient_actor_id=node.actor_id,
+            title=f"OA 待办：{title}",
+            content=(
+                f"单据 {request.request_no or request.draft_no} 等待您审批："
+                f"{summary_for({'formType': request.form_type, 'fields': fields})}"
+            ),
+            link_url=f"{_preview_base()}/workbench?actorId={node.actor_id}",
+            dedup_key=(
+                f"oa:submitted:{request.request_no or request.draft_no}:"
+                f"{request.current_node_seq}"
+            ),
+            category="OA_TODO",
+            biz_id=request.request_no or request.draft_no,
+        )
+
+    def _notify_applicant(self, request: Request, comment: str) -> None:
+        labels = {
+            "APPROVED": "已通过",
+            "REJECTED": "已驳回",
+            "RETURNED": "已退回",
+        }
+        label = labels.get(request.status)
+        if not label:
+            return
+        title = FORM_TITLES.get(request.form_type, "OA 单据")
+        content = f"单据 {request.request_no or request.draft_no} {label}。"
+        if comment:
+            content += f"审批意见：{comment}"
+        self._send(
+            recipient_actor_id=request.applicant_actor_id,
+            title=f"OA 审批结果：{title}",
+            content=content,
+            link_url=preview_url(request.request_no or request.draft_no, "requests"),
+            dedup_key=(
+                f"oa:decided:{request.request_no or request.draft_no}:{request.status}"
+            ),
+            category="OA_RESULT",
+            biz_id=request.request_no or request.draft_no,
+        )
+
+    def _send(self, **kwargs) -> None:
+        if not self.notifier.enabled:
+            return
+        if not self.notifier.send(**kwargs):
+            raise RuntimeError("通知写入底座失败，等待重试")
 
 
 def run_once(limit: int = 50) -> dict[str, int]:

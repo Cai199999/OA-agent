@@ -530,18 +530,17 @@ class RequestService:
                     )
                 )
                 self._audit(session, request, actor_id, action, comment)
-                if request.status in {"APPROVED", "REJECTED", "RETURNED"}:
-                    record_outbox(
-                        session,
-                        "request.decided",
-                        "request",
-                        str(request.id),
-                        {
-                            "status": request.status,
-                            "requestNo": request.request_no,
-                            "comment": comment,
-                        },
-                    )
+                record_outbox(
+                    session,
+                    "request.decided",
+                    "request",
+                    str(request.id),
+                    {
+                        "status": request.status,
+                        "requestNo": request.request_no,
+                        "comment": comment,
+                    },
+                )
                 view = self._view_fresh(session, request.id)
         self._notify_decision(view, comment)
         return view

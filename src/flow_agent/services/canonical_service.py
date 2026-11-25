@@ -264,6 +264,8 @@ class CanonicalService:
             raise OaError("CAPABILITY_NOT_FOUND", f"未知能力：{task_type}", 404)
 
         task = handler(input_data or {}, actor_id, client_task_id, trace_id)
+        # 内存 store 靠对象引用；SQL store 必须显式回写最终状态。
+        self.store.put(task)
         if client_task_id:
             self._client_tasks[client_task_id] = task.task_id
         return self._view(task)
@@ -314,6 +316,7 @@ class CanonicalService:
             task.confirmation = _closed_confirmation(task.confirmation, "REJECTED")
             task.updated_at = datetime.now(timezone.utc)
             task.add_event("REJECTED", {"comment": comment})
+            self.store.put(task)
             return self._view(task)
 
         try:
@@ -335,6 +338,7 @@ class CanonicalService:
             task.confirmation = _closed_confirmation(task.confirmation, "FAILED")
             task.updated_at = datetime.now(timezone.utc)
             task.add_event("FAILED", {"message": exc.message})
+        self.store.put(task)
         return self._view(task)
 
     def cancel_task(
@@ -358,6 +362,7 @@ class CanonicalService:
             task.confirmation = _closed_confirmation(task.confirmation, "CANCELLED")
         task.updated_at = datetime.now(timezone.utc)
         task.add_event("CANCELLED", {"reason": reason})
+        self.store.put(task)
         return self._view(task)
 
     # ---------- 能力实现 ----------

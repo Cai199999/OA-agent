@@ -1,11 +1,14 @@
 """身份矩阵：层级账号、本地绑定、工作台渲染。"""
 
+from types import SimpleNamespace
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from flow_agent.api import workbench
 from flow_agent.domain.common.enums import SecurityLevel
 from flow_agent.main import app
 from flow_agent.persistence.db import dispose_engine, get_engine
@@ -100,3 +103,41 @@ def test_workbench_renders_identity_switch(tables) -> None:
     assert "物业高级员工" in text
     assert "20002" in text
     assert "我的待办" in text
+
+
+def test_workbench_auth_mode_requires_base_login(monkeypatch) -> None:
+    monkeypatch.setattr(workbench, "_auth_enabled", lambda: True)
+    client = TestClient(app)
+    with client:
+        response = client.get("/workbench", params={"actorId": "20002"})
+    assert response.status_code == 200
+    assert 'name="username"' in response.text
+    assert "使用底座账号登录" in response.text
+
+
+def test_workbench_identity_comes_from_base_session(monkeypatch) -> None:
+    monkeypatch.setattr(workbench, "_auth_enabled", lambda: True)
+    monkeypatch.setattr(
+        workbench,
+        "_base_me",
+        lambda token: {
+            "actorId": "10002",
+            "displayName": "物业普通员工",
+            "roles": ["WORKER"],
+        },
+    )
+    request = SimpleNamespace(cookies={workbench.COOKIE_NAME: "fake-jwt"})
+    actor, user, can_switch = workbench._request_identity(request, "30010")
+    assert actor == "10002"
+    assert user["displayName"] == "物业普通员工"
+    assert can_switch is False
+
+    # 底座 ADMIN 可切换演示身份；非管理员忽略请求里的 actorId。
+    monkeypatch.setattr(
+        workbench,
+        "_base_me",
+        lambda token: {"actorId": "10001", "roles": ["ADMIN"]},
+    )
+    actor, _, can_switch = workbench._request_identity(request, "30010")
+    assert actor == "30010"
+    assert can_switch is True

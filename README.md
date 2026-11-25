@@ -4,7 +4,7 @@
 
 > 非结构化输入 → 结构化单据 → 硬规则校验 → 缺失追问 → 人工确认 → 落库 → 字段级证据 → 回放评测。
 
-当前状态：**S8 + R4 + A4 预览 + 层级账号矩阵 + 底座通知中心完成（2026-11-25）**。底座 `base-v1.1-2026-11-24` 已冻结；范围与边界已冻结（`docs/09`）；S0 骨架、S1 请假域、R1/R2/R3/R4 迭代、S3 持久化与审批链、S4 公文/事项域、S5 底座接入、S6 P2 三域、S7 检索/沉淀/Outbox、S8 P3 公告/归档/通讯录/看板 + 自然语言抽取与底座路由均已跑通；新增标准合同/请假单与动态单据的 A4 预览；新增层级账号矩阵与 `/workbench` 审批工作台；新增底座站内通知中心（未读、已读、SSE 实时推送）并在 OA 提交/审批节点接入。
+当前状态：**S8 + R4 + A4 预览 + 层级账号矩阵 + 底座通知中心 + P0 生产化加固完成（2026-11-25）**。底座 `base-v1.1-2026-11-24` 已冻结；范围与边界已冻结（`docs/09`）；S0 骨架、S1 请假域、R1/R2/R3/R4 迭代、S3 持久化与审批链、S4 公文/事项域、S5 底座接入、S6 P2 三域、S7 检索/沉淀/Outbox、S8 P3 公告/归档/通讯录/看板 + 自然语言抽取与底座路由均已跑通；新增标准合同/请假单与动态单据的 A4 预览；新增层级账号矩阵与 `/workbench` 审批工作台；新增底座站内通知中心（未读、已读、SSE 实时推送）并在 OA 提交/审批节点接入；新增签名身份断言、工作台登录、Canonical 任务持久化、Outbox 自动重试、限流、指标与备份脚本。
 
 评测：
 - 请假 `leave-40`：R3 字段 **100%**、表单严格 **100%**、误放行 **0%**、追问 **0.25 轮**。
@@ -117,6 +117,8 @@ H1/H2/H3 已实现，H4 已完成（2026-11-25，77/77 + 26/26 + 101/101），�
 | [`docs/eval/2026-11-25-preview-ui.md`](docs/eval/2026-11-25-preview-ui.md) | A4 单据/合同预览、打印/PDF、对话摘要 |
 | [`docs/eval/2026-11-25-identity-matrix.md`](docs/eval/2026-11-25-identity-matrix.md) | 层级账号矩阵、跨 Agent 身份传递、审批工作台 |
 | [`docs/eval/2026-11-25-notification-center.md`](docs/eval/2026-11-25-notification-center.md) | 底座站内通知、未读/已读、SSE 推送与 OA 接入 |
+| [`docs/eval/2026-11-25-production-hardening.md`](docs/eval/2026-11-25-production-hardening.md) | P0 生产化加固：签名身份、任务持久化、Outbox 重试、限流、指标 |
+| [`docs/10-上线检查清单.md`](docs/10-上线检查清单.md) | P0 加固、生产必配、启动/备份/回滚、上线门禁 |
 | [`docs/adr/0001-底座冻结与零改动接入.md`](docs/adr/0001-底座冻结与零改动接入.md) | 初版冻结决策（部分被 ADR 0002 取代） |
 | [`docs/adr/0002-解冻与底座通用加固.md`](docs/adr/0002-解冻与底座通用加固.md) | 解冻决策、加固范围、重新冻结与验收 |
 | [`docs/adr/0003-业务范围与完整度策略.md`](docs/adr/0003-业务范围与完整度策略.md) | P1/P2/P3 范围、完整度口径、物业定位、端口调整 |
@@ -166,6 +168,17 @@ H1/H2/H3 已实现，H4 已完成（2026-11-25，77/77 + 26/26 + 101/101），�
 - 实时推送使用 SSE（`/api/v1/notifications/stream`），断线自动重连，另有 30 秒轮询兜底；
 - 外部 Agent 通过内部令牌调用 `POST /api/v1/internal/notifications`，按 `actorId` 投递；
 - 配置：底座 `NOTIFY_INTERNAL_TOKEN` 与 OA `BASE_NOTIFY_TOKEN` 保持一致。
+
+### P0 生产化加固
+
+- 签名身份断言：底座 `X-Identity-Assertion`（HMAC-SHA256，120 秒过期），OA 校验；
+- 工作台登录：`WORKBENCH_AUTH_ENABLED=true` 时必须用底座账号登录，非 ADMIN 不能切换身份；
+- Canonical 任务落库：`fa_canonical_task`，重启后可查询/确认；
+- Outbox 后台消费：通知失败重试 3 次，成功后再标记 `PROCESSED`；
+- 限流：`/agent/v1`、`/api/v1/oa` 默认 300 次/分钟/身份；
+- 指标：`GET /metrics`（Prometheus 文本）；
+- 备份：`bash scripts/backup-db.sh`，只备份 `flow_agent_db`；
+- 完整清单与上线门禁见 `docs/10-上线检查清单.md`。
 
 ## 7. 技术栈
 
@@ -226,7 +239,7 @@ python3 scripts/check-base-p3-routing.py
 python3 scripts/check-base-integration.py --uninstall
 ```
 
-S0–S8 + R4 + 预览 + 身份矩阵 + 通知中心已验证：`pytest` 139/139、Alembic 迁移 `flow_agent_db` 到 14 张业务表、`/health` 与 `/ready` 均 UP；请假/公文各 40 条、P2 三域各 20 条、公告/归档各 15 条回放跑完；S3 HTTP 草稿→提交→审批→人工修改 diff；S5 底座安装/确认/查询/取消/重启/故障隔离/卸载；S6 三域自然语言→草稿→确认→审批→待办；S7 检索 hit@3 100%、知识沉淀、Outbox 幂等；S8 七域 + 待办 + 看板，公告/归档自然语言路由 10/10；R4 五域严格准确率 80–100%、误放行 0；A4 预览页与打印可用；层级账号矩阵、`/workbench` 审批与底座身份透传通过；底座站内通知、SSE 实时推送与 OA 节点通知通过。底座 `mvn test` 80/80。
+S0–S8 + R4 + 预览 + 身份矩阵 + 通知中心 + P0 加固已验证：`pytest` 152/152、Alembic 迁移 `flow_agent_db` 到 15 张业务表、`/health` 与 `/ready` 均 UP；请假/公文各 40 条、P2 三域各 20 条、公告/归档各 15 条回放跑完；S3 HTTP 草稿→提交→审批→人工修改 diff；S5 底座安装/确认/查询/取消/重启/故障隔离/卸载；S6 三域自然语言→草稿→确认→审批→待办；S7 检索 hit@3 100%、知识沉淀、Outbox 幂等；S8 七域 + 待办 + 看板，公告/归档自然语言路由 10/10；R4 五域严格准确率 80–100%、误放行 0；A4 预览页与打印可用；层级账号矩阵、`/workbench` 审批与底座身份透传通过；底座站内通知、SSE 实时推送与 OA 节点通知通过；签名断言、工作台登录、任务重启恢复、Outbox 自动重试、限流、指标与备份通过。底座 `mvn test` 82/82。
 
 内部 OA API（S3，S5 再接 Canonical v1）：
 

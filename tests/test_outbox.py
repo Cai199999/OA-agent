@@ -31,6 +31,49 @@ def _case(case_id: str):
     return next(case for case in load_cases(DATASET, "leave-40") if case.id == case_id)
 
 
+class FakeNotifier:
+    enabled = True
+
+    def __init__(self, fail: bool = False) -> None:
+        self.fail = fail
+        self.calls: list[dict] = []
+
+    def send(self, **kwargs) -> bool:
+        self.calls.append(kwargs)
+        return not self.fail
+
+
+def test_notification_failure_is_retried_by_outbox(factory) -> None:
+    case = _case("leave-004")
+    service = RequestService(factory, notifier=FakeNotifier(fail=False))
+    created = service.create_draft(
+        LeaveDraft(**case.expected.fields), case.context, "10001"
+    )
+    submitted = service.submit(created["draftNo"], "outbox-retry", confirmed=True)
+    service.approve(submitted["requestNo"], "10010", "同意")
+
+    notifier = FakeNotifier(fail=True)
+    worker = OutboxWorker(factory, notifier=notifier)
+    first = worker.process_once()
+    assert first["failed"] >= 1
+
+    with factory() as session:
+        event = session.execute(
+            select(OutboxEvent).where(OutboxEvent.event_type == "request.decided")
+        ).scalar_one()
+        assert event.status == "PENDING"
+        assert event.attempts == 1
+
+    notifier.fail = False
+    second = worker.process_once()
+    assert second["processed"] >= 1
+    with factory() as session:
+        event = session.execute(
+            select(OutboxEvent).where(OutboxEvent.event_type == "request.decided")
+        ).scalar_one()
+        assert event.status == "PROCESSED"
+
+
 def test_approval_writes_outbox_and_knowledge_card(factory) -> None:
     case = _case("leave-004")
     service = RequestService(factory)

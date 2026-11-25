@@ -1,23 +1,27 @@
-"""OA 审批工作台（本机演示）。
+"""OA 审批工作台。
 
-不依赖底座登录态：用一个身份下拉框模拟“当前登录人”，
-用来验证不同层级账号看到的待办与审批权限是否隔离。
+开发模式可用身份下拉框模拟不同层级；生产模式（WORKBENCH_AUTH_ENABLED=true）
+必须先登录底座，actorId 由底座登录态决定，只有底座 ADMIN 可切换演示身份。
 """
 
 from __future__ import annotations
 
 import html
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode
 
-from fastapi import APIRouter, Query
+import httpx
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from flow_agent.common.errors import OaError
+from flow_agent.config import get_settings
 from flow_agent.preview.renderer import FORM_TITLES, preview_url, summary_for
 from flow_agent.services.identity import IdentityService
 from flow_agent.services.request_service import RequestService
 
 router = APIRouter(prefix="/workbench", tags=["workbench"])
+
+COOKIE_NAME = "oa_workbench_token"
 
 STATUS_LABELS = {
     "DRAFT": "草稿",
@@ -31,6 +35,80 @@ STATUS_LABELS = {
 
 def _esc(value: object) -> str:
     return html.escape("" if value is None else str(value))
+
+
+def _auth_enabled() -> bool:
+    return get_settings().workbench_auth_enabled
+
+
+def _base_login(username: str, password: str) -> dict | None:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{settings.base_api_base_url}/api/v1/auth/login",
+            json={"username": username, "password": password},
+            timeout=3.0,
+        )
+        if response.status_code != 200:
+            return None
+        body = response.json()
+        if body.get("code") != "OK":
+            return None
+        return body.get("data") or {}
+    except (httpx.HTTPError, ValueError):
+        return None
+
+
+def _base_me(token: str) -> dict | None:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{settings.base_api_base_url}/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=2.0,
+        )
+        if response.status_code != 200:
+            return None
+        body = response.json()
+        return (body.get("data") or {}).get("user")
+    except (httpx.HTTPError, ValueError):
+        return None
+
+
+def _login_page(error: str | None = None) -> str:
+    error_html = f'<div class="error">{_esc(error)}</div>' if error else ""
+    return f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>OA 工作台登录</title>
+<style>
+  body {{ margin:0; min-height:100vh; display:grid; place-items:center;
+         background:#f7f8fa; font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; }}
+  .card {{ width:360px; background:#fff; border:1px solid #e5e7eb; border-radius:14px;
+          padding:28px; box-shadow:0 12px 30px rgba(15,23,42,.06); }}
+  h1 {{ font-size:18px; margin:0 0 6px; }}
+  p {{ color:#6b7280; font-size:12px; margin:0 0 18px; line-height:1.6; }}
+  label {{ display:block; font-size:12px; color:#374151; margin:12px 0 6px; }}
+  input {{ width:100%; box-sizing:border-box; padding:10px 12px; border:1px solid #d1d5db;
+          border-radius:8px; font-size:14px; }}
+  button {{ width:100%; margin-top:18px; padding:11px; border:0; border-radius:9px;
+           background:#1d4ed8; color:#fff; font-size:14px; cursor:pointer; }}
+  .error {{ background:#fef2f2; color:#991b1b; border:1px solid #fecaca;
+           padding:9px 11px; border-radius:8px; font-size:12px; margin-bottom:8px; }}
+  .hint {{ margin-top:14px; font-size:11px; color:#9ca3af; }}
+</style></head>
+<body>
+  <form class="card" method="post" action="/workbench/login">
+    <h1>OA 审批工作台</h1>
+    <p>使用底座账号登录。OA 只接收登录态中的 actorId，不接受手工伪造身份。</p>
+    {error_html}
+    <label>用户名</label>
+    <input name="username" autocomplete="username" required>
+    <label>密码</label>
+    <input name="password" type="password" autocomplete="current-password" required>
+    <button type="submit">登录</button>
+    <div class="hint">开发账号：worker / worker123 · senior / senior123 · admin / admin123</div>
+  </form>
+</body></html>"""
 
 
 def _identity_options(bindings: list[dict], selected: str) -> str:
@@ -88,7 +166,38 @@ def _rows(items: list[dict], actor_id: str, actionable: bool) -> str:
     return "".join(rows)
 
 
-def _page(actor_id: str, message: str | None = None) -> str:
+def _header_identity(
+    bindings: list[dict], actor_id: str, user: dict | None, can_switch: bool
+) -> str:
+    if can_switch:
+        return f"""
+  <form method="get" action="/workbench">
+    <span class="muted">当前身份</span>
+    <select name="actorId" onchange="this.form.submit()">
+      {_identity_options(bindings, actor_id)}
+    </select>
+    {_logout_link(user)}
+  </form>"""
+    name = (user or {}).get("displayName") or (user or {}).get("username") or "当前账号"
+    return f"""
+  <div class="who" style="margin-left:auto">
+    <div><b>{_esc(name)}</b><span class="muted">actorId {_esc(actor_id)}</span></div>
+    {_logout_link(user)}
+  </div>"""
+
+
+def _logout_link(user: dict | None) -> str:
+    if not _auth_enabled():
+        return ""
+    return '<a class="logout" href="/workbench/logout">退出登录</a>'
+
+
+def _page(
+    actor_id: str,
+    message: str | None = None,
+    user: dict | None = None,
+    can_switch: bool = True,
+) -> str:
     identity = IdentityService()
     bindings = identity.list_bindings()
     if not bindings:
@@ -100,6 +209,10 @@ def _page(actor_id: str, message: str | None = None) -> str:
         )
     valid_actors = {item["actorId"] for item in bindings}
     if actor_id not in valid_actors:
+        if _auth_enabled():
+            return _login_page(
+                f"底座账号 actorId={actor_id} 尚未绑定 OA 身份，请联系管理员。"
+            )
         actor_id = bindings[0]["actorId"]
     profile = identity.profile(actor_id)
     service = RequestService()
@@ -154,6 +267,7 @@ def _page(actor_id: str, message: str | None = None) -> str:
   .banner {{ background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46;
              padding:10px 14px; border-radius:8px; margin-bottom:16px; }}
   a {{ color:var(--brand); text-decoration:none; }}
+  .logout {{ margin-left:12px; font-size:12px; }}
   .flow {{ font-size:12px; color:var(--muted); margin-top:8px; line-height:1.7; }}
   .flow code {{ background:#f3f4f6; padding:1px 5px; border-radius:4px; }}
 </style>
@@ -164,12 +278,7 @@ def _page(actor_id: str, message: str | None = None) -> str:
     <h1>OA 审批工作台</h1>
     <div class="sub">按“层级账号”查看待办并现场审批；身份由 OA 本地矩阵解析，不信任外部角色头</div>
   </div>
-  <form method="get" action="/workbench">
-    <span class="muted">当前身份</span>
-    <select name="actorId" onchange="this.form.submit()">
-      {_identity_options(bindings, actor_id)}
-    </select>
-  </form>
+  {_header_identity(bindings, actor_id, user, can_switch)}
 </header>
 <main>
   {banner}
@@ -210,21 +319,88 @@ def _page(actor_id: str, message: str | None = None) -> str:
 </html>"""
 
 
+def _request_identity(
+    request: Request, requested_actor: str | None
+) -> tuple[str | None, dict | None, bool]:
+    """返回 (actorId, 底座用户, 是否可切换身份)。"""
+
+    if not _auth_enabled():
+        return requested_actor or "20002", None, True
+    token = request.cookies.get(COOKIE_NAME)
+    if not token:
+        return None, None, False
+    user = _base_me(token)
+    if not user:
+        return None, None, False
+    actor = str(user.get("actorId") or "")
+    is_admin = "ADMIN" in (user.get("roles") or [])
+    if is_admin and requested_actor:
+        actor = requested_actor
+    return actor, user, is_admin
+
+
 @router.get("", response_class=HTMLResponse)
 def index(
-    actorId: str = Query(default="20002"),
+    request: Request,
+    actorId: str | None = Query(default=None),
     message: str | None = Query(default=None),
 ) -> str:
-    return _page(actorId, message)
+    actor, user, can_switch = _request_identity(request, actorId)
+    if actor is None:
+        return _login_page()
+    return _page(actor, message, user, can_switch)
+
+
+@router.get("/login", response_class=HTMLResponse)
+def login_page() -> str:
+    return _login_page()
+
+
+@router.post("/login")
+async def login_submit(request: Request) -> HTMLResponse:
+    body = (await request.body()).decode("utf-8", errors="ignore")
+    form = parse_qs(body)
+    username = (form.get("username") or [""])[0].strip()
+    password = (form.get("password") or [""])[0]
+    result = _base_login(username, password) if username and password else None
+    if not result or not result.get("accessToken"):
+        return HTMLResponse(
+            _login_page("用户名或密码错误，或底座不可达"), status_code=401
+        )
+    response = RedirectResponse(url="/workbench", status_code=303)
+    response.set_cookie(
+        COOKIE_NAME,
+        result["accessToken"],
+        max_age=28800,
+        httponly=True,
+        samesite="lax",
+        path="/workbench",
+    )
+    return response
+
+
+@router.get("/logout")
+def logout() -> RedirectResponse:
+    response = RedirectResponse(url="/workbench/login", status_code=303)
+    response.delete_cookie(COOKIE_NAME, path="/workbench")
+    return response
 
 
 @router.get("/act")
 def act(
+    request: Request,
     actorId: str,
     requestNo: str,
     action: str,
     comment: str | None = None,
 ) -> RedirectResponse:
+    resolved, user, is_admin = _request_identity(request, actorId)
+    if _auth_enabled():
+        if user is None or resolved is None:
+            return RedirectResponse(url="/workbench/login", status_code=303)
+        if not is_admin and resolved != actorId:
+            raise OaError("FORBIDDEN", "只能处理自己的待办", 403)
+        actorId = resolved
     service = RequestService()
     status = None
     try:

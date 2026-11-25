@@ -249,6 +249,29 @@ class UserBinding(Base):
     )
 
 
+class CanonicalTaskRecord(Base):
+    """Canonical v1 任务快照；进程重启后仍可查询/确认。"""
+
+    __tablename__ = "fa_canonical_task"
+
+    task_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    status: Mapped[str] = mapped_column(String(32), default="PENDING", index=True)
+    output_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    error_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    confirmation_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    confirmation_token: Mapped[str | None] = mapped_column(
+        String(128), nullable=True, index=True
+    )
+    pending_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    actor_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    events_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utcnow, onupdate=utcnow
+    )
+
+
 class OutboxEvent(Base):
     __tablename__ = "fa_outbox_event"
 

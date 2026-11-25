@@ -200,6 +200,17 @@
   - 验证：OA `pytest` 139/139，底座 `mvn test` 80/80，真实 HTTP + SSE 通过；
   - 报告 `docs/eval/2026-11-25-notification-center.md`。
 
+- P0 生产化加固已完成（2026-11-25）：
+  - 底座 → 子 Agent 签名身份断言 `X-Identity-Assertion`（HMAC-SHA256，120 秒）；
+  - `/workbench` 支持底座登录（`WORKBENCH_AUTH_ENABLED=true`），非 ADMIN 不能切换身份；
+  - Canonical 任务落 `fa_canonical_task`，重启后仍可查询/确认；
+  - Outbox 后台线程自动消费，通知失败重试 3 次；
+  - 限流：`/agent/v1`、`/api/v1/oa` 默认 300 次/分钟/身份；
+  - `/metrics` Prometheus 文本指标；`scripts/backup-db.sh` 只备份 `flow_agent_db`；
+  - 上线清单 `docs/10-上线检查清单.md`；
+  - 验证：OA `pytest` 152/152，底座 `mvn test` 82/82；任务跨重启、签名断言、工作台登录、Outbox 自动消费实测通过；
+  - 仍未做：多实例 SSE/任务、Redis Stream/Kafka、企业 SSO、组织架构同步、附件、真实 OA 对接、压测/安全/UAT。
+
 ## 下一步
 
 1. S9：演示脚本、总报告、面试材料。

@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     # 底座站内通知内部写入令牌；为空时 OA 不发通知
     base_notify_token: str = ""
     base_notify_timeout_seconds: float = 2.0
+    # 底座身份断言：BASE_IDENTITY_SECRET 与底座 IDENTITY_ASSERTION_SECRET 一致
+    base_identity_secret: str = ""
+    identity_assertion_required: bool = False
+    identity_assertion_audience: str = "agent-task-v1"
 
     # auth
     actor_header: str = "X-Actor-Id"
@@ -69,6 +73,13 @@ class Settings(BaseSettings):
     eval_output_dir: str = "eval/runs"
     knowledge_dir: str = "data/knowledge"
     preview_base_url: str = "http://127.0.0.1:8810"
+    # 生产建议 true：工作台必须先登录底座；false 仅限本机演示
+    workbench_auth_enabled: bool = False
+    # Outbox 后台消费：通知重试与知识卡沉淀
+    outbox_worker_enabled: bool = True
+    outbox_interval_seconds: float = 5.0
+    # 进程内限流：按 actorId 或来源 IP
+    rate_limit_per_minute: int = 300
 
     # 附件（P1 延后）
     minio_enabled: bool = False
