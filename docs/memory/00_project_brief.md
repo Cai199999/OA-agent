@@ -54,7 +54,7 @@
 - H3 后 Agent Card 可声明权限，安装时写入并按角色授权；非管理员可用 OA 能力。
 - 动态调用仍固定 `X-Actor-Roles: ADMIN`；本项目**忽略该头**，按本地绑定做鉴权（G-02 留作后续通用加固）。
 - 独立 MySQL 库 `flow_agent_db`、Redis 前缀 `flow_agent:`、MinIO bucket `flow-agent`。
-- 端口需先查 `RESOURCES.md` + `ss -ltn`，先登记后启动；候选 `8800`（OA 服务）、`5183`（Web，若需要）。
+- 端口需先查 `RESOURCES.md` + `ss -ltn`，先登记后启动；候选 `8810`（OA 服务）、`5184`（Web，若需要）。`8800` 已被 geoai、`8900/5183` 已被 oa-agent 占用，不得使用。
 - 共享中间件只连不用：不重启、不 prune、不清库。
 - 不读写其他同级项目（含 `agent-gongdan`、`oa-agent`、`ai-property-manager` 等）。
 
@@ -73,10 +73,14 @@
   - Java 77/77、smoke 26/26、E2E 101/101；
   - 全程 mock，未启动/写入真实物业 8402、合同 8400。
 - 已打 annotated tag `base-v1.1-2026-11-24`，底座重新冻结；尚未合并回 `feat/prototype`。
-- OA 代码未开始；底座已冻结，进入 S0。
+- S0 文档已开始（2026-11-25）：新增 `docs/09-业务范围与边界.md`，冻结 P1/P2/P3 范围与不做的清单。
+  - P1：请假 + 事项/公文要素，先跑通全链路与评测。
+  - P2：会议室、用印、采购/维修、待办；制度/历史检索、知识沉淀、事件化。
+  - P3：公告、归档、通讯录、看板；可选图谱/DPO Lite。
+- OA 代码未开始；下一步完成 S0 骨架（资源登记、`.venv`、配置、迁移、评测器空壳）。
 
 ## 下一步
 
-1. S0：资源登记、`.venv`、依赖、配置、迁移骨架、评测器空壳。
+1. S0：评审 `docs/09`；登记 `8810`/`5184`/`flow_agent_db`；建 `.venv`、依赖、配置、Alembic、`/health`、`/ready`、空评测 CLI。
 2. S1：约束层 + 请假 Schema + 40 条用例 + 纯模型基线（R0）。
 3. S2：LangGraph 生成层 + 追问策略 + R1/R2。
