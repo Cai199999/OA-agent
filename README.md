@@ -4,7 +4,7 @@
 
 > 非结构化输入 → 结构化单据 → 硬规则校验 → 缺失追问 → 人工确认 → 落库 → 字段级证据 → 回放评测。
 
-当前状态：**S0 文档阶段（2026-11-25）**。底座 `base-v1.1-2026-11-24` 已冻结；本仓库先冻结范围与边界，评审通过后写代码。
+当前状态：**S0 完成（2026-11-25）**。底座 `base-v1.1-2026-11-24` 已冻结；范围与边界已冻结（`docs/09`）；骨架、配置、Alembic、`/health`、`/ready`、空评测 CLI 已跑通；业务代码从 S1 开始。
 
 ---
 
@@ -118,12 +118,25 @@ H1/H2/H3 已实现，H4 已完成（2026-11-25，77/77 + 26/26 + 101/101），�
 - 不读写其他同级项目；不访问真实 OA 数据。
 - 所有样例数据自造/脱敏，不出现公司名、真实菜单名、真实字段清单。
 
-## 8. 快速开始（待实现）
+## 8. 快速开始（S0 已可运行）
 
 ```bash
 cd flow-agent
-python3 -m venv .venv && source .venv/bin/activate
+python3.13 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env && chmod 600 .env
-# 待 S0 完成后补充：alembic upgrade head / pytest / uvicorn
+# 按 .env 填 DATABASE_URL（flow_agent_db）
+alembic upgrade head
+pytest -q
+
+# 启动 / 停止（默认 127.0.0.1:8810）
+bash scripts/start-dev.sh
+curl -s http://127.0.0.1:8810/health
+curl -s http://127.0.0.1:8810/ready
+bash scripts/stop-dev.sh
+
+# 评测 CLI 骨架
+bash scripts/run-eval.sh --dry-run
 ```
+
+S0 已验证：`pytest` 4/4、Alembic 连接 `flow_agent_db`、`/health` 与 `/ready` 均 UP。

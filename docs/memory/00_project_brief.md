@@ -73,14 +73,18 @@
   - Java 77/77、smoke 26/26、E2E 101/101；
   - 全程 mock，未启动/写入真实物业 8402、合同 8400。
 - 已打 annotated tag `base-v1.1-2026-11-24`，底座重新冻结；尚未合并回 `feat/prototype`。
-- S0 文档已开始（2026-11-25）：新增 `docs/09-业务范围与边界.md`，冻结 P1/P2/P3 范围与不做的清单。
-  - P1：请假 + 事项/公文要素，先跑通全链路与评测。
-  - P2：会议室、用印、采购/维修、待办；制度/历史检索、知识沉淀、事件化。
-  - P3：公告、归档、通讯录、看板；可选图谱/DPO Lite。
-- OA 代码未开始；下一步完成 S0 骨架（资源登记、`.venv`、配置、迁移、评测器空壳）。
+- S0 已完成（2026-11-25）：
+  - `docs/09-业务范围与边界.md` + ADR 0003 冻结 P1/P2/P3 范围与不做的清单；
+  - 资源已登记：`8810`（服务）、`5184`（Web 预留）、`flow_agent_db`、Redis 前缀 `flow_agent:`、MinIO `flow-agent`；
+  - `.venv`（Python 3.13）+ 依赖安装完成；
+  - Alembic 初始化并连接 `flow_agent_db`（`alembic_version` 已建）；
+  - FastAPI 骨架：`/health`、`/ready`、`/`，`pytest` 4/4；
+  - 空评测 CLI：`scripts/run-eval.sh --dry-run` 可用；
+  - `ports/event_bus.py` 冻结 EventBus 端口（P2 outbox+Redis Stream，未来 Kafka 适配）。
+- 底座未改动；未启动 Kafka/Milvus/Neo4j；未访问真实 OA。
 
 ## 下一步
 
-1. S0：评审 `docs/09`；登记 `8810`/`5184`/`flow_agent_db`；建 `.venv`、依赖、配置、Alembic、`/health`、`/ready`、空评测 CLI。
-2. S1：约束层 + 请假 Schema + 40 条用例 + 纯模型基线（R0）。
+1. S1：请假 Schema + 约束层纯函数 + 40 条用例 + R0 纯模型基线。
+2. S2：LangGraph 生成层 + 追问策略 + R1/R2。
 3. S2：LangGraph 生成层 + 追问策略 + R1/R2。
