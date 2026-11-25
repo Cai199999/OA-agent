@@ -151,10 +151,12 @@ H1/H2/H3 已实现，H4 已完成（2026-11-25，77/77 + 26/26 + 101/101），�
 |---|---|---|
 | `admin` | `admin123` | 管理员 |
 | `worker` | `worker123` | 物业普通员工 |
+| `worker2` | `worker2123` | 物业普通员工（同层级第二人） |
 | `senior` | `senior123` | 物业高级员工（OA 审批人） |
 | `contractor` | `contractor123` | 施工工人 |
 | `supervisor` | `supervisor123` | 监理 |
 | `user` | `user123` | 租户/用户 |
+| `user2` | `user2123` | 租户/用户（同层级第二人） |
 
 ## 7. 技术栈
 

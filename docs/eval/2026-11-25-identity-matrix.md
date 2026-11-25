@@ -7,7 +7,8 @@
 
 - OA 侧新增 `fa_user_binding`（Alembic `9c1a7d2e4b60`），用 `actorId` 派生
   工号、部门、项目、岗位、密级、审批人和业务角色。
-- 底座新增 `senior` / `contractor` / `supervisor` 三个层级演示账号。
+- 底座新增 `senior` / `contractor` / `supervisor` 三个层级演示账号；
+  `worker2` / `user2` 作为普通员工、租户层级的第二人，证明层级可挂多人。
 - 底座动态 Agent 调用改为透传当前登录用户的真实角色与租户；
   后台任务无登录态时才回退到端点配置。
 - OA 仍不信任 `X-Actor-Roles`，只用 `X-Actor-Id` 查本地绑定，避免底座角色提权。
@@ -21,7 +22,9 @@
 |---|---|---|---|---|
 | 管理员 | `admin/admin123` | `10001` | `ADMIN`, `OA_ADMIN` | 全量权限；密级 `SECRET` |
 | 物业普通员工 | `worker/worker123` | `10002` | `PROPERTY_STAFF`, `OA_APPLICANT` | 发起 OA；直属审批人 `20002` |
+| 物业普通员工（第二人） | `worker2/worker2123` | `10004` | `PROPERTY_STAFF`, `OA_APPLICANT` | 同一层级的另一账号 |
 | 租户/用户 | `user/user123` | `10003` | `TENANT`, `OA_APPLICANT` | 上报诉求；密级 `PUBLIC` |
+| 租户/用户（第二人） | `user2/user2123` | `10005` | `TENANT`, `OA_APPLICANT` | 同一层级的另一账号 |
 | 物业高级员工 | `senior/senior123` | `20002` | `PROPERTY_SENIOR`, `OA_APPROVER` | 审批普通员工 OA |
 | 施工工人 | `contractor/contractor123` | `20003` | `CONTRACTOR` | 接单/处理/反馈 |
 | 监理 | `supervisor/supervisor123` | `20004` | `SUPERVISOR` | 审批工单完成 |

@@ -182,7 +182,7 @@
 
 - 层级账号矩阵已完成（2026-11-25）：
   - `fa_user_binding`（迁移 `9c1a7d2e4b60`）承载 actorId → 工号/部门/项目/岗位/密级/审批人/业务角色；
-  - `IdentityService` 幂等补种 11 个层级身份，七个单据域不再硬编码上下文；
+  - `IdentityService` 幂等补种 13 个层级身份，七个单据域不再硬编码上下文；
   - 底座新增 `senior/contractor/supervisor` 账号，动态 Agent 调用透传真实角色与租户；
   - OA 仍忽略 `X-Actor-Roles`，只用 actorId 查本地绑定，避免底座角色提权；
   - `/workbench` 工作台支持切换身份、待办审批、A4 预览；

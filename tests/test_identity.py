@@ -32,7 +32,7 @@ def identity() -> IdentityService:
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     service = IdentityService(factory)
-    assert service.seed_defaults() == 11
+    assert service.seed_defaults() == 13
     yield service
     engine.dispose()
 
@@ -43,6 +43,8 @@ def test_seed_matrix_levels(identity: IdentityService) -> None:
         "10001",
         "10002",
         "10003",
+        "10004",
+        "10005",
         "20002",
         "20003",
         "20004",
@@ -55,6 +57,9 @@ def test_seed_matrix_levels(identity: IdentityService) -> None:
     assert bindings["10001"]["businessRoles"] == ["ADMIN", "OA_ADMIN"]
     assert bindings["10002"]["businessRoles"] == ["PROPERTY_STAFF", "OA_APPLICANT"]
     assert bindings["10003"]["businessRoles"] == ["TENANT", "OA_APPLICANT"]
+    # 同一层级可以挂多个人：10002/10004 都是普通员工，10003/10005 都是租户。
+    assert bindings["10004"]["businessRoles"] == bindings["10002"]["businessRoles"]
+    assert bindings["10005"]["businessRoles"] == bindings["10003"]["businessRoles"]
     assert bindings["20002"]["businessRoles"] == ["PROPERTY_SENIOR", "OA_APPROVER"]
     assert bindings["20003"]["businessRoles"] == ["CONTRACTOR"]
     assert bindings["20004"]["businessRoles"] == ["SUPERVISOR"]
