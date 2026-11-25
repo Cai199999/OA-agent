@@ -15,6 +15,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from flow_agent.common.errors import OaError
+from flow_agent.config import get_settings
 from flow_agent.domain.common.enums import EvidenceSource, NodeStatus, RequestStatus
 from flow_agent.domain.registry import get_domain
 from flow_agent.persistence.db import get_session_factory
@@ -30,9 +31,17 @@ from flow_agent.persistence.models import (
     WorkflowNode,
     utcnow,
 )
+from flow_agent.preview.renderer import FORM_TITLES, preview_url, summary_for
 from flow_agent.services.evidence import write_fields_and_evidence, write_validation
+from flow_agent.services.notifier import Notifier
 from flow_agent.services.numbering import NumberingService
 from flow_agent.services.outbox import record_outbox
+
+_STATUS_LABELS = {
+    "APPROVED": "已通过",
+    "REJECTED": "已驳回",
+    "RETURNED": "已退回",
+}
 
 _LOAD_OPTIONS = (
     selectinload(Request.fields),
@@ -62,9 +71,11 @@ class RequestService:
         self,
         session_factory: sessionmaker[Session] | None = None,
         numbering: NumberingService | None = None,
+        notifier: Notifier | None = None,
     ) -> None:
         self.session_factory = session_factory or get_session_factory()
         self.numbering = numbering or NumberingService()
+        self.notifier = notifier or Notifier()
 
     # ---------- 草稿 ----------
 
@@ -345,6 +356,8 @@ class RequestService:
             raise error
         if view is None:
             raise OaError("INTERNAL", "提交未产生结果", 500)
+        if view.get("status") == RequestStatus.PENDING_APPROVAL.value:
+            self._notify_todo(view)
         return view
 
     # ---------- 查询 ----------
@@ -529,7 +542,71 @@ class RequestService:
                             "comment": comment,
                         },
                     )
-                return self._view_fresh(session, request.id)
+                view = self._view_fresh(session, request.id)
+        self._notify_decision(view, comment)
+        return view
+
+    # ---------- 通知 ----------
+
+    def _notify_todo(self, view: dict[str, Any]) -> None:
+        """通知当前审批节点；多级审批每进入下一节点都发一条。"""
+
+        request_no = view.get("requestNo")
+        current_seq = view.get("currentNodeSeq") or 1
+        if not request_no:
+            return
+        node = next(
+            (
+                item
+                for item in view.get("workflow") or []
+                if item.get("seq") == current_seq
+            ),
+            None,
+        )
+        if node is None or not node.get("actorId"):
+            return
+        title = FORM_TITLES.get(view.get("formType") or "LEAVE", "OA 单据")
+        self.notifier.send(
+            recipient_actor_id=node["actorId"],
+            title=f"OA 待办：{title}",
+            content=f"单据 {request_no} 等待您审批：{summary_for(view)}",
+            link_url=(
+                f"{get_settings().preview_base_url}/workbench"
+                f"?actorId={node['actorId']}"
+            ),
+            dedup_key=f"oa:submitted:{request_no}:{current_seq}",
+            category="OA_TODO",
+            biz_type="OA_REQUEST",
+            biz_id=request_no,
+        )
+
+    def _notify_decision(self, view: dict[str, Any], comment: str | None) -> None:
+        """中段通过时通知下一审批人；终态/退回时通知申请人。"""
+
+        request_no = view.get("requestNo")
+        status = view.get("status")
+        if not request_no:
+            return
+        if status == RequestStatus.PENDING_APPROVAL.value:
+            self._notify_todo(view)
+            return
+        label = _STATUS_LABELS.get(status or "")
+        if not label:
+            return
+        title = FORM_TITLES.get(view.get("formType") or "LEAVE", "OA 单据")
+        content = f"单据 {request_no} {label}。"
+        if comment:
+            content += f"审批意见：{comment}"
+        self.notifier.send(
+            recipient_actor_id=view.get("applicantActorId") or "",
+            title=f"OA 审批结果：{title}",
+            content=content,
+            link_url=preview_url(request_no, "requests"),
+            dedup_key=f"oa:decided:{request_no}:{status}",
+            category="OA_RESULT",
+            biz_type="OA_REQUEST",
+            biz_id=request_no,
+        )
 
     # ---------- 内部 ----------
 

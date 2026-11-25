@@ -190,6 +190,16 @@
   - OA `pytest` 137/137，底座 `mvn test` 77/77；
   - 报告 `docs/eval/2026-11-25-identity-matrix.md`。
 
+- 底座站内通知中心已完成（2026-11-25）：
+  - 底座新增 `wa_notification`（Flyway V13）与 `/api/v1/notifications`；
+  - 内部写入接口 `/api/v1/internal/notifications`（`NOTIFY_INTERNAL_TOKEN`）；
+  - 用户侧未读数、单条/全部已读、SSE 实时流 `/api/v1/notifications/stream`；
+  - 顶栏铃铛 + 未读角标 + 通知列表；断线重连 + 30 秒轮询兜底；
+  - OA 在提交/下一审批节点/通过/驳回/退回时通过 `Notifier` 写入底座；
+  - 通知失败不影响单据主流程，底座按 `dedupKey` 去重；
+  - 验证：OA `pytest` 139/139，底座 `mvn test` 80/80，真实 HTTP + SSE 通过；
+  - 报告 `docs/eval/2026-11-25-notification-center.md`。
+
 ## 下一步
 
 1. S9：演示脚本、总报告、面试材料。

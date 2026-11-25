@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     base_admin_user: str = "admin"
     base_admin_password: str = "admin123"
     oa_internal_token: str = ""
+    # 底座站内通知内部写入令牌；为空时 OA 不发通知
+    base_notify_token: str = ""
+    base_notify_timeout_seconds: float = 2.0
 
     # auth
     actor_header: str = "X-Actor-Id"
