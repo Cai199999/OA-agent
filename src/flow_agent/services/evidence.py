@@ -57,6 +57,7 @@ def write_fields_and_evidence(
         )
         ordinal += 1
 
+    draft_field_names = set(draft.model_dump(mode="json"))
     context_fields = {
         "applicant_actor_id": request.applicant_actor_id,
         "employee_no": request.applicant_employee_no,
@@ -65,7 +66,7 @@ def write_fields_and_evidence(
         "source_text": context.source_text,
     }
     for name, value in context_fields.items():
-        if value is None:
+        if value is None or name in draft_field_names:
             continue
         session.add(
             RequestField(

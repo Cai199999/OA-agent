@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
-from flow_agent.domain.leave.schema import LeaveContext, LeaveDraft
+from flow_agent.domain.registry import get_domain
 from flow_agent.services.request_service import RequestService
 
 router = APIRouter(prefix="/api/v1/oa", tags=["oa"])
@@ -18,6 +18,7 @@ router = APIRouter(prefix="/api/v1/oa", tags=["oa"])
 
 class DraftBody(BaseModel):
     actorId: str
+    formType: str = "LEAVE"
     draft: dict[str, Any]
     context: dict[str, Any]
 
@@ -53,9 +54,12 @@ def _ok(data: Any) -> dict[str, Any]:
 @router.post("/drafts")
 def create_draft(body: DraftBody) -> dict[str, Any]:
     service = get_request_service()
-    draft = LeaveDraft.model_validate(body.draft)
-    context = LeaveContext.model_validate(body.context)
-    return _ok(service.create_draft(draft, context, body.actorId))
+    domain = get_domain(body.formType)
+    draft = domain.draft_model.model_validate(body.draft)
+    context = domain.context_model.model_validate(body.context)
+    return _ok(
+        service.create_draft(draft, context, body.actorId, form_type=domain.form_type)
+    )
 
 
 @router.get("/drafts/{draft_no}")

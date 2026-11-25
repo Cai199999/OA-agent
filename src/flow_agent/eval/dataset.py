@@ -56,6 +56,48 @@ class MatterCase(BaseModel):
     tags: list[str] = Field(default_factory=list)
 
 
+class ExpectedForm(BaseModel):
+    form_type: FormType
+    fields: dict[str, Any] = Field(default_factory=dict)
+    missing: list[str] = Field(default_factory=list)
+    submittable: bool
+
+
+class GenericCase(BaseModel):
+    id: str
+    input: str
+    context: Any
+    expected: ExpectedForm
+    must_not_accept: bool = False
+    tags: list[str] = Field(default_factory=list)
+
+
+def load_generic_cases(
+    dataset_dir: Path, set_name: str, context_model: type[BaseModel]
+) -> list[GenericCase]:
+    candidate = dataset_dir / set_name
+    if candidate.suffix not in {".yaml", ".yml"}:
+        candidate = dataset_dir / f"{set_name}.yaml"
+    if not candidate.exists():
+        raise FileNotFoundError(f"未找到数据集：{candidate}")
+    data = _load_yaml(candidate)
+    defaults = data.get("defaults", {})
+    cases: list[GenericCase] = []
+    for item in data.get("cases", []):
+        context_data = deep_merge(defaults, item.get("context", {}))
+        cases.append(
+            GenericCase(
+                id=item["id"],
+                input=item["input"],
+                context=context_model(**context_data),
+                expected=ExpectedForm(**item["expected"]),
+                must_not_accept=bool(item.get("must_not_accept", False)),
+                tags=list(item.get("tags", [])),
+            )
+        )
+    return cases
+
+
 def deep_merge(base: Any, override: Any) -> Any:
     """字典深合并；列表/标量直接覆盖。"""
 

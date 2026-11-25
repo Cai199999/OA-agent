@@ -135,7 +135,7 @@ def test_draft_submit_confirm_and_query(service: CanonicalService) -> None:
     assert len(todos["output"]["items"]) == 1
 
 
-def test_matter_draft(service: CanonicalService) -> None:
+def test_matter_draft_submit_confirm(service: CanonicalService) -> None:
     task = service.execute(
         "oa.matter.draft",
         {"text": "写个请示，申请采购两台服务器，报信息中心"},
@@ -145,6 +145,21 @@ def test_matter_draft(service: CanonicalService) -> None:
     assert task["output"]["formType"] == "MATTER"
     assert task["output"]["fields"]["doc_type"] == "REQUEST"
     assert task["output"]["submittable"] is True
+    draft_no = task["output"]["draftNo"]
+
+    pending = service.execute(
+        "oa.request.submit", {"draftNo": draft_no}, "10001", "matter-submit-1"
+    )
+    assert pending["status"] == "WAITING_CONFIRM"
+    confirmed = service.confirm(
+        pending["taskId"],
+        pending["confirmation"]["token"],
+        "APPROVE",
+        None,
+        "10001",
+    )
+    assert confirmed["status"] == "SUCCEEDED"
+    assert confirmed["output"]["requestNo"].startswith("GW-")
 
 
 def test_submit_reject(service: CanonicalService) -> None:

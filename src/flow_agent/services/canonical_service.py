@@ -383,30 +383,26 @@ class CanonicalService:
         draft = MatterDraft(**prediction.fields)
         report = validate_matter(draft, context)
         missing = matter_blocking_fields(report, draft) if report.blocking else []
+        view = self.request_service.create_draft(
+            draft, context, actor_id, form_type="MATTER"
+        )
         task = self._task(actor_id)
         task.status = "SUCCEEDED"
         task.output = {
+            "draftNo": view["draftNo"],
             "formType": "MATTER",
+            "status": view["status"],
             "submittable": report.submittable,
             "fields": draft.model_dump(mode="json"),
-            "validation": [
-                {
-                    "ruleCode": item.rule_code,
-                    "severity": item.severity.value,
-                    "ok": item.ok,
-                    "message": item.message,
-                    "field": item.field,
-                }
-                for item in report.outcomes
-            ],
+            "validation": view["validation"],
             "questions": [
                 {"field": field, "text": f"请补充{field}"} for field in missing
             ],
             "missing": missing,
-            "approvalChain": [node.model_dump() for node in report.approval_chain],
+            "approvalChain": view["approvalChain"],
         }
         task.updated_at = datetime.now(timezone.utc)
-        task.add_event("SUCCEEDED", {"formType": "MATTER"})
+        task.add_event("SUCCEEDED", {"formType": "MATTER", "draftNo": view["draftNo"]})
         return task
 
     def _submit(

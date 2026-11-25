@@ -100,6 +100,75 @@ def test_rule_rejected_draft_cannot_submit() -> None:
     assert rejected.json()["code"] == "RULE_REJECTED"
 
 
+def test_meeting_draft_submit_approve() -> None:
+    context = {
+        "now": "2026-11-24T09:00:00+08:00",
+        "timezone": "Asia/Shanghai",
+        "binding": {
+            "employee_no": "E3001",
+            "dept_id": "物业综合部",
+            "position_id": "综合主管",
+            "project_id": "P-3",
+            "approver_actor_id": "30010",
+            "dept_head_actor_id": "30011",
+            "hr_actor_id": "30012",
+            "hr_head_actor_id": "30013",
+            "leader_actor_id": "30014",
+            "clearance": "INTERNAL",
+        },
+        "rooms": [
+            {
+                "name": "3号楼会议室",
+                "capacity": 8,
+                "equipment": ["投影"],
+                "project_id": "P-3",
+            }
+        ],
+        "source_text": "明天上午 10 点到 11 点，3 号楼会议室，5 人，要投影",
+    }
+    draft = {
+        "room_name": "3号楼会议室",
+        "meeting_date": "2026-11-26",
+        "start_time": "10:00:00",
+        "end_time": "11:00:00",
+        "attendees": 5,
+        "equipment": ["投影"],
+        "project_id": "P-3",
+    }
+    created = client.post(
+        "/api/v1/oa/drafts",
+        json={
+            "actorId": "30001",
+            "formType": "MEETING",
+            "draft": draft,
+            "context": context,
+        },
+    )
+    assert created.status_code == 200
+    body = created.json()["data"]
+    assert body["formType"] == "MEETING"
+    assert body["submittable"] is True
+
+    submitted = client.post(
+        f"/api/v1/oa/drafts/{body['draftNo']}/submit",
+        json={"clientTaskId": "meeting-api-1", "confirmed": True},
+    )
+    request = submitted.json()["data"]
+    assert request["requestNo"].startswith("MT-")
+    assert request["status"] == "PENDING_APPROVAL"
+
+    first = client.post(
+        f"/api/v1/oa/requests/{request['requestNo']}/approve",
+        json={"actorId": "30010", "comment": "同意"},
+    )
+    assert first.json()["data"]["status"] == "PENDING_APPROVAL"
+    final = client.post(
+        f"/api/v1/oa/requests/{request['requestNo']}/approve",
+        json={"actorId": "30011", "comment": "同意"},
+    )
+    assert final.json()["data"]["status"] == "APPROVED"
+
+
 def test_not_found() -> None:
     response = client.get("/api/v1/oa/requests/LV-NOT-EXIST")
     assert response.status_code == 404

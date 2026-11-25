@@ -16,8 +16,7 @@ from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from flow_agent.common.errors import OaError
 from flow_agent.domain.common.enums import EvidenceSource, NodeStatus, RequestStatus
-from flow_agent.domain.leave.rules import validate_leave
-from flow_agent.domain.leave.schema import LeaveContext, LeaveDraft
+from flow_agent.domain.registry import get_domain
 from flow_agent.persistence.db import get_session_factory
 from flow_agent.persistence.models import (
     ApprovalAction,
@@ -69,9 +68,15 @@ class RequestService:
     # ---------- 草稿 ----------
 
     def create_draft(
-        self, draft: LeaveDraft, context: LeaveContext, actor_id: str
+        self,
+        draft: Any,
+        context: Any,
+        actor_id: str,
+        *,
+        form_type: str = "LEAVE",
     ) -> dict[str, Any]:
-        report = validate_leave(draft, context)
+        domain = get_domain(form_type)
+        report = domain.validate(draft, context)
         payload = draft.model_dump(mode="json")
         context_json = context.model_dump(mode="json")
         draft_no = f"DRF-{uuid.uuid4().hex[:16]}"
@@ -81,7 +86,7 @@ class RequestService:
                 request = Request(
                     draft_no=draft_no,
                     request_no=None,
-                    form_type="LEAVE",
+                    form_type=domain.form_type,
                     status=RequestStatus.DRAFT.value,
                     applicant_actor_id=actor_id,
                     applicant_employee_no=context.binding.employee_no,
@@ -109,12 +114,6 @@ class RequestService:
 
         if not edits:
             raise OaError("NO_EDITS", "没有需要修改的字段", 400)
-        allowed = set(LeaveDraft.model_fields)
-        unknown = [field for field in edits if field not in allowed]
-        if unknown:
-            raise OaError(
-                "FIELD_NOT_EDITABLE", "不可修改字段：" + ",".join(unknown), 400
-            )
 
         with self.session_factory() as session:
             with session.begin():
@@ -130,6 +129,13 @@ class RequestService:
                         f"当前状态不可修改：{request.status}",
                         409,
                     )
+                domain = get_domain(request.form_type)
+                allowed = set(domain.draft_model.model_fields)
+                unknown = [field for field in edits if field not in allowed]
+                if unknown:
+                    raise OaError(
+                        "FIELD_NOT_EDITABLE", "不可修改字段：" + ",".join(unknown), 400
+                    )
 
                 payload = dict(request.payload_json)
                 changed: list[str] = []
@@ -141,9 +147,9 @@ class RequestService:
                 if not changed:
                     return self._view_fresh(session, request.id)
 
-                draft = LeaveDraft.model_validate(payload)
-                context = LeaveContext.model_validate(request.context_json)
-                report = validate_leave(draft, context)
+                draft = domain.draft_model.model_validate(payload)
+                context = domain.context_model.model_validate(request.context_json)
+                report = domain.validate(draft, context)
                 request.payload_json = draft.model_dump(mode="json")
                 request.request_hash = _hash(
                     actor_id, request.payload_json, request.context_json
@@ -255,9 +261,10 @@ class RequestService:
                             f"当前状态不可提交：{request.status}",
                             409,
                         )
-                    draft = LeaveDraft.model_validate(request.payload_json)
-                    context = LeaveContext.model_validate(request.context_json)
-                    report = validate_leave(draft, context)
+                    domain = get_domain(request.form_type)
+                    draft = domain.draft_model.model_validate(request.payload_json)
+                    context = domain.context_model.model_validate(request.context_json)
+                    report = domain.validate(draft, context)
                     if report.blocking:
                         session.execute(
                             delete(ValidationResult).where(
@@ -273,7 +280,9 @@ class RequestService:
                     else:
                         if request.request_no is None:
                             request.request_no = self.numbering.next_request_no(
-                                session, context.now.date()
+                                session,
+                                context.now.date(),
+                                prefix=domain.request_prefix,
                             )
                         request.status = RequestStatus.PENDING_APPROVAL.value
                         request.submitted_at = utcnow()

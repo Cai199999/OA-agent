@@ -82,3 +82,15 @@ class Urgency(StrEnum):
     NORMAL = "NORMAL"
     URGENT = "URGENT"
     EMERGENCY = "EMERGENCY"
+
+
+class SealType(StrEnum):
+    OFFICIAL = "OFFICIAL"
+    CONTRACT = "CONTRACT"
+    FINANCE = "FINANCE"
+    LEGAL = "LEGAL"
+
+
+class PurchaseType(StrEnum):
+    PURCHASE = "PURCHASE"
+    REPAIR = "REPAIR"

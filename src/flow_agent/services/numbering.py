@@ -27,9 +27,11 @@ class NumberingService:
         row.next_seq = seq + 1
         return seq
 
-    def next_request_no(self, session: Session, day: date | None = None) -> str:
+    def next_request_no(
+        self, session: Session, day: date | None = None, prefix: str | None = None
+    ) -> str:
         day = day or utcnow().date()
-        seq_key = f"{self.prefix}-{day:%Y%m%d}"
+        seq_key = f"{prefix or self.prefix}-{day:%Y%m%d}"
         seq = self._next_seq(session, seq_key)
         return f"{seq_key}-{seq:04d}"
 
