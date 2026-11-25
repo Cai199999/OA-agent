@@ -32,6 +32,7 @@ from flow_agent.persistence.models import (
 )
 from flow_agent.services.evidence import write_fields_and_evidence, write_validation
 from flow_agent.services.numbering import NumberingService
+from flow_agent.services.outbox import record_outbox
 
 _LOAD_OPTIONS = (
     selectinload(Request.fields),
@@ -328,6 +329,16 @@ class RequestService:
                             "SUBMIT",
                             request.request_no,
                         )
+                        record_outbox(
+                            session,
+                            "request.submitted",
+                            "request",
+                            str(request.id),
+                            {
+                                "requestNo": request.request_no,
+                                "formType": request.form_type,
+                            },
+                        )
                         view = self._view_fresh(session, request.id)
 
         if error is not None:
@@ -492,6 +503,18 @@ class RequestService:
                     )
                 )
                 self._audit(session, request, actor_id, action, comment)
+                if request.status in {"APPROVED", "REJECTED", "RETURNED"}:
+                    record_outbox(
+                        session,
+                        "request.decided",
+                        "request",
+                        str(request.id),
+                        {
+                            "status": request.status,
+                            "requestNo": request.request_no,
+                            "comment": comment,
+                        },
+                    )
                 return self._view_fresh(session, request.id)
 
     # ---------- 内部 ----------

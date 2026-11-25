@@ -45,6 +45,7 @@ from flow_agent.extraction.matter import MatterExtractor
 from flow_agent.extraction.p2 import P2Extractor, postprocess_p2
 from flow_agent.extraction.postprocess import postprocess_matter, postprocess_prediction
 from flow_agent.generation.clarify import questions_for
+from flow_agent.retrieval.service import RetrievalService
 from flow_agent.services.request_service import RequestService
 
 _CONFIRM_TTL_SECONDS = 600
@@ -109,6 +110,7 @@ class CanonicalService:
         extractor_factory: Callable[[], Any] | None = None,
         matter_extractor_factory: Callable[[], Any] | None = None,
         p2_extractor_factory: Callable[[str], Any] | None = None,
+        retrieval_service: RetrievalService | None = None,
         store: CanonicalTaskStore | None = None,
     ) -> None:
         self.request_service = request_service or RequestService()
@@ -116,6 +118,9 @@ class CanonicalService:
         self.matter_extractor_factory = matter_extractor_factory or MatterExtractor
         self.p2_extractor_factory = p2_extractor_factory or (
             lambda domain: P2Extractor(domain)
+        )
+        self.retrieval = retrieval_service or RetrievalService(
+            session_factory=self.request_service.session_factory
         )
         self.store = store or CanonicalTaskStore()
         self._extractor: Any | None = None
@@ -232,6 +237,7 @@ class CanonicalService:
             "oa.profile.get": self._profile_get,
             "oa.profile.bind": self._profile_bind,
             "oa.meta.options": self._meta_options,
+            "oa.knowledge.search": self._knowledge_search,
         }.get(task_type)
         if handler is None:
             raise OaError("CAPABILITY_NOT_FOUND", f"未知能力：{task_type}", 404)
@@ -380,6 +386,9 @@ class CanonicalService:
                 for question in questions
             ],
             "approvalChain": view["approvalChain"],
+            "retrieval": [
+                hit.to_dict() for hit in self.retrieval.search(text, "LEAVE", context)
+            ],
         }
         task.updated_at = datetime.now(timezone.utc)
         task.add_event("SUCCEEDED", {"draftNo": view["draftNo"]})
@@ -429,6 +438,9 @@ class CanonicalService:
             ],
             "missing": missing,
             "approvalChain": view["approvalChain"],
+            "retrieval": [
+                hit.to_dict() for hit in self.retrieval.search(text, "MATTER", context)
+            ],
         }
         task.updated_at = datetime.now(timezone.utc)
         task.add_event("SUCCEEDED", {"formType": "MATTER", "draftNo": view["draftNo"]})
@@ -491,6 +503,10 @@ class CanonicalService:
             ],
             "missing": list(prediction.missing_fields),
             "approvalChain": view["approvalChain"],
+            "retrieval": [
+                hit.to_dict()
+                for hit in self.retrieval.search(text, domain_key, context)
+            ],
         }
         task.updated_at = datetime.now(timezone.utc)
         task.add_event(
@@ -681,6 +697,25 @@ class CanonicalService:
         task.output = profile
         task.updated_at = datetime.now(timezone.utc)
         task.add_event("SUCCEEDED", {"bound": True})
+        return task
+
+    def _knowledge_search(
+        self,
+        input_data: dict[str, Any],
+        actor_id: str,
+        client_task_id: str | None,
+        trace_id: str | None,
+    ) -> CanonicalTask:
+        query = _text_input(input_data)
+        if not query:
+            raise OaError("VALIDATION_ERROR", "缺少 query", 400)
+        form_type = input_data.get("formType")
+        hits = self.retrieval.search(query, form_type, input_data.get("context"))
+        task = self._task(actor_id)
+        task.status = "SUCCEEDED"
+        task.output = {"items": [hit.to_dict() for hit in hits], "total": len(hits)}
+        task.updated_at = datetime.now(timezone.utc)
+        task.add_event("SUCCEEDED", {"total": len(hits)})
         return task
 
     def _meta_options(
@@ -1068,6 +1103,15 @@ _CAPABILITIES = [
         "requiresConfirmation": False,
         "executionModes": ["SYNC"],
     },
+    {
+        "capabilityId": "oa.knowledge.search",
+        "taskType": "oa.knowledge.search",
+        "name": "制度与历史检索",
+        "description": "三路检索制度/上下文/历史单据，只服务草稿与规则解释",
+        "readOnly": True,
+        "requiresConfirmation": False,
+        "executionModes": ["SYNC"],
+    },
 ]
 
 _PERMISSIONS = {
@@ -1087,5 +1131,6 @@ _PERMISSIONS = {
         "oa.profile.get": ["BASE", "WORKER", "ADMIN"],
         "oa.profile.bind": ["BASE", "WORKER", "ADMIN"],
         "oa.meta.options": ["BASE", "WORKER", "ADMIN"],
+        "oa.knowledge.search": ["BASE", "WORKER", "ADMIN"],
     },
 }

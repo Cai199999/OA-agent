@@ -107,7 +107,12 @@ def test_card_and_manifest(service: CanonicalService) -> None:
     assert any(
         item["capabilityId"] == "oa.matter.draft" for item in card["capabilities"]
     )
-    for capability in ("oa.meeting.draft", "oa.seal.draft", "oa.purchase.draft"):
+    for capability in (
+        "oa.meeting.draft",
+        "oa.seal.draft",
+        "oa.purchase.draft",
+        "oa.knowledge.search",
+    ):
         assert any(item["capabilityId"] == capability for item in card["capabilities"])
     assert card["permissions"]["agentUse"] == "agent:oa-entry-agent:use"
     assert "internalToken" not in str(card)
@@ -125,6 +130,7 @@ def test_draft_submit_confirm_and_query(service: CanonicalService) -> None:
     )
     assert draft["status"] == "SUCCEEDED"
     assert draft["output"]["submittable"] is True
+    assert draft["output"]["retrieval"]
     draft_no = draft["output"]["draftNo"]
 
     again = service.execute(
@@ -247,6 +253,17 @@ def test_cancel_pending_confirmation(service: CanonicalService) -> None:
     )
     cancelled = service.cancel_task(pending["taskId"], "10001", "不请了")
     assert cancelled["status"] == "CANCELLED"
+
+
+def test_knowledge_search(service: CanonicalService) -> None:
+    task = service.execute(
+        "oa.knowledge.search",
+        {"query": "年假余额不足怎么办", "formType": "LEAVE"},
+        "10001",
+    )
+    assert task["status"] == "SUCCEEDED"
+    assert task["output"]["items"]
+    assert task["output"]["items"][0]["docId"].startswith("policy-leave")
 
 
 def test_profile_and_meta(service: CanonicalService) -> None:

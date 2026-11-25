@@ -11,6 +11,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
 from flow_agent.domain.registry import get_domain
+from flow_agent.retrieval.service import RetrievalService
 from flow_agent.services.request_service import RequestService
 
 router = APIRouter(prefix="/api/v1/oa", tags=["oa"])
@@ -96,6 +97,15 @@ def my_requests(
 @router.get("/todos")
 def todos(actorId: str = Query(..., description="审批人 Actor")) -> dict[str, Any]:
     return _ok(get_request_service().list_todos(actorId))
+
+
+@router.get("/knowledge/search")
+def knowledge_search(
+    q: str = Query(..., min_length=1),
+    formType: str | None = None,
+) -> dict[str, Any]:
+    hits = RetrievalService().search(q, formType)
+    return _ok({"items": [hit.to_dict() for hit in hits], "total": len(hits)})
 
 
 @router.post("/requests/{request_no}/cancel")

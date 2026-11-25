@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     eval_seed: int = 42
     eval_dataset_version: str = "v1"
     eval_output_dir: str = "eval/runs"
+    knowledge_dir: str = "data/knowledge"
 
     # 附件（P1 延后）
     minio_enabled: bool = False

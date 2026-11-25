@@ -142,8 +142,18 @@
   - 看板 `byAgent` 自动出现 `oa-entry-agent`；
   - 脚本 `scripts/check-base-p2-routing.py`；报告 `docs/eval/2026-11-25-s6c-p2-base-routing.md`。
 
+- S7 已完成（2026-11-25）：
+  - 三路检索：制度 0.2 + 上下文 0.5 + 历史 0.3，轻量 BM25 + Rerank；
+  - `retrieval-20` 回放：hit@3 **100%**、MRR 0.9667；
+  - 知识沉淀：`fa_knowledge_card`，审批结果自动生成经验卡；
+  - Outbox：`fa_outbox_event` + 幂等 worker；重复处理不重复写卡；
+  - Canonical `oa.knowledge.search`；草稿输出新增 `retrieval`；
+  - 迁移 `6417d379563a`；测试 `pytest` 124/124；
+  - 报告 `docs/eval/2026-11-25-s7-retrieval-outbox.md`。
+  - 未完成：Redis Stream/Kafka 适配；多实例分布式消费。
+
 ## 下一步
 
 1. R4：标题语义归一化、主送别名、用印负例修正、扩评测集。
-2. S7：三路检索 + 知识沉淀 + outbox/Redis Stream。
-3. S8：公告/归档/通讯录/看板。
+2. S8：公告/归档/通讯录/看板（P3）。
+3. S9：演示脚本、总报告、面试材料。

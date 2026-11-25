@@ -1,0 +1,83 @@
+set: retrieval-20
+version: v1
+cases:
+  - id: ret-001
+    query: "年假余额不足怎么办"
+    form_type: LEAVE
+    expected: [policy-leave-balance]
+  - id: ret-002
+    query: "跨周末请假天数怎么算"
+    form_type: LEAVE
+    expected: [policy-leave-workday]
+  - id: ret-003
+    query: "病假两天需要什么附件"
+    form_type: LEAVE
+    expected: [policy-leave-proof]
+  - id: ret-004
+    query: "项目有人休假在岗人数不够"
+    form_type: LEAVE
+    expected: [policy-leave-project]
+  - id: ret-005
+    query: "台风值守期间能不能请假"
+    form_type: LEAVE
+    expected: [policy-leave-project]
+  - id: ret-006
+    query: "请示和报告有什么区别"
+    form_type: MATTER
+    expected: [policy-matter-doctype]
+  - id: ret-007
+    query: "请示可以有几个主送"
+    form_type: MATTER
+    expected: [policy-matter-recipient]
+  - id: ret-008
+    query: "秘密文件需要什么权限"
+    form_type: MATTER
+    expected: [policy-matter-security]
+  - id: ret-009
+    query: "公文文号怎么生成"
+    form_type: MATTER
+    expected: [policy-matter-number]
+  - id: ret-010
+    query: "会议室人数超过容量"
+    form_type: MEETING
+    expected: [policy-meeting-capacity]
+  - id: ret-011
+    query: "会议室同一时间被占了"
+    form_type: MEETING
+    expected: [policy-meeting-conflict]
+  - id: ret-012
+    query: "跨项目借用会议室"
+    form_type: MEETING
+    expected: [policy-meeting-project]
+  - id: ret-013
+    query: "原文没说会议室和时间"
+    form_type: MEETING
+    expected: [policy-meeting-source]
+  - id: ret-014
+    query: "合同章需要什么材料"
+    form_type: SEAL
+    expected: [policy-seal-copies]
+  - id: ret-015
+    query: "财务章谁审批"
+    form_type: SEAL
+    expected: [policy-seal-approval]
+  - id: ret-016
+    query: "用印外带要去向吗"
+    form_type: SEAL
+    expected: [policy-seal-copies]
+  - id: ret-017
+    query: "采购超过多少钱要两家比价"
+    form_type: PURCHASE
+    expected: [policy-purchase-quote]
+  - id: ret-018
+    query: "供应商不在准入名单"
+    form_type: PURCHASE
+    expected: [policy-purchase-supplier]
+  - id: ret-019
+    query: "紧急采购需要说明原因吗"
+    form_type: PURCHASE
+    expected: [policy-purchase-emergency]
+  - id: ret-020
+    query: "电梯维修立项需要哪些信息"
+    form_type: PURCHASE
+    expected: [policy-purchase-repair]
