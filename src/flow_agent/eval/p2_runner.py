@@ -13,8 +13,12 @@ from typing import Any
 
 from flow_agent import __version__
 from flow_agent.config import Settings
+from flow_agent.domain.archive.rules import validate_archive
+from flow_agent.domain.archive.schema import ArchiveContext, ArchiveDraft
 from flow_agent.domain.meeting.rules import validate_meeting
 from flow_agent.domain.meeting.schema import MeetingContext, MeetingDraft
+from flow_agent.domain.notice.rules import validate_notice
+from flow_agent.domain.notice.schema import NoticeContext, NoticeDraft
 from flow_agent.domain.purchase.rules import validate_purchase
 from flow_agent.domain.purchase.schema import PurchaseContext, PurchaseDraft
 from flow_agent.domain.seal.rules import validate_seal
@@ -23,6 +27,7 @@ from flow_agent.eval.dataset import GenericCase, load_generic_cases
 from flow_agent.eval.metrics import CaseResult, compare_fields, compute_metrics
 from flow_agent.eval.report import render_bad_cases, render_report
 from flow_agent.extraction.p2 import P2Extractor, postprocess_p2
+from flow_agent.extraction.p3 import P3Extractor, postprocess_p3
 
 CONFIG = {
     "meeting": {
@@ -30,34 +35,57 @@ CONFIG = {
         "context": MeetingContext,
         "draft": MeetingDraft,
         "validate": validate_meeting,
+        "extractor": "P2",
+        "postprocess": postprocess_p2,
     },
     "seal": {
         "set": "seal-20",
         "context": SealContext,
         "draft": SealDraft,
         "validate": validate_seal,
+        "extractor": "P2",
+        "postprocess": postprocess_p2,
     },
     "purchase": {
         "set": "purchase-20",
         "context": PurchaseContext,
         "draft": PurchaseDraft,
         "validate": validate_purchase,
+        "extractor": "P2",
+        "postprocess": postprocess_p2,
+    },
+    "notice": {
+        "set": "notice-15",
+        "context": NoticeContext,
+        "draft": NoticeDraft,
+        "validate": validate_notice,
+        "extractor": "P3",
+        "postprocess": postprocess_p3,
+    },
+    "archive": {
+        "set": "archive-15",
+        "context": ArchiveContext,
+        "draft": ArchiveDraft,
+        "validate": validate_archive,
+        "extractor": "P3",
+        "postprocess": postprocess_p3,
     },
 }
 
 
 def _run_case(
-    extractor: P2Extractor,
+    extractor,
     case: GenericCase,
     mode: str,
     draft_model,
     validator,
+    postprocess,
 ) -> CaseResult:
     started = time.perf_counter()
     try:
         prediction = extractor.extract(case)
         if mode == "r3":
-            prediction = postprocess_p2(prediction, case)
+            prediction = postprocess(prediction, case)
         predicted_submittable = prediction.submittable
         rule_failures: list[str] = []
         approval_chain: list[str] = []
@@ -161,7 +189,8 @@ def run_p2(args: argparse.Namespace, settings: Settings) -> int:
         return 2
 
     concurrency = max(1, min(8, args.concurrency))
-    extractor = P2Extractor(form.upper(), settings)
+    extractor_cls = P2Extractor if config["extractor"] == "P2" else P3Extractor
+    extractor = extractor_cls(form.upper(), settings)
     started_at = datetime.now(timezone.utc)
     print(f"开始 {form.upper()} {args.mode.upper()}：{len(cases)} 条")
 
@@ -175,6 +204,7 @@ def run_p2(args: argparse.Namespace, settings: Settings) -> int:
                 args.mode,
                 config["draft"],
                 config["validate"],
+                config["postprocess"],
             ): case
             for case in cases
         }

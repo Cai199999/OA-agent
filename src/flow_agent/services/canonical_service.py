@@ -47,6 +47,7 @@ from flow_agent.eval.dataset import (
 from flow_agent.extraction.leave import LeaveExtractor, Prediction
 from flow_agent.extraction.matter import MatterExtractor
 from flow_agent.extraction.p2 import P2Extractor, postprocess_p2
+from flow_agent.extraction.p3 import P3Extractor, postprocess_p3
 from flow_agent.extraction.postprocess import postprocess_matter, postprocess_prediction
 from flow_agent.generation.clarify import questions_for
 from flow_agent.retrieval.service import RetrievalService
@@ -116,6 +117,7 @@ class CanonicalService:
         extractor_factory: Callable[[], Any] | None = None,
         matter_extractor_factory: Callable[[], Any] | None = None,
         p2_extractor_factory: Callable[[str], Any] | None = None,
+        p3_extractor_factory: Callable[[str], Any] | None = None,
         retrieval_service: RetrievalService | None = None,
         store: CanonicalTaskStore | None = None,
     ) -> None:
@@ -125,6 +127,9 @@ class CanonicalService:
         self.p2_extractor_factory = p2_extractor_factory or (
             lambda domain: P2Extractor(domain)
         )
+        self.p3_extractor_factory = p3_extractor_factory or (
+            lambda domain: P3Extractor(domain)
+        )
         self.retrieval = retrieval_service or RetrievalService(
             session_factory=self.request_service.session_factory
         )
@@ -132,6 +137,7 @@ class CanonicalService:
         self._extractor: Any | None = None
         self._matter_extractor: Any | None = None
         self._p2_extractors: dict[str, Any] = {}
+        self._p3_extractors: dict[str, Any] = {}
         self._bindings: dict[str, dict[str, Any]] = {}
         self._client_tasks: dict[str, str] = {}
 
@@ -532,19 +538,43 @@ class CanonicalService:
         client_task_id: str | None,
         trace_id: str | None,
     ) -> CanonicalTask:
-        fields = input_data.get("fields") or input_data.get("draft")
-        if not isinstance(fields, dict) or not fields:
-            raise OaError(
-                "VALIDATION_ERROR",
-                f"{domain_key} 当前只支持结构化 fields 输入（自然语言抽取待接入）",
-                400,
-            )
         context = _build_p3_context(domain_key, actor_id, input_data.get("context"))
         draft_model, validator = {
             "NOTICE": (NoticeDraft, validate_notice),
             "ARCHIVE": (ArchiveDraft, validate_archive),
         }[domain_key]
-        draft = draft_model.model_validate(fields)
+        text = _text_input(input_data)
+        if text:
+            form_type = getattr(FormType, domain_key)
+            case = GenericCase(
+                id=f"canonical-{domain_key.lower()}-{uuid.uuid4().hex[:8]}",
+                input=text,
+                now=context.now,
+                timezone=context.timezone,
+                context=context,
+                expected=ExpectedForm(
+                    form_type=form_type, fields={}, missing=[], submittable=True
+                ),
+            )
+            try:
+                prediction = self._get_p3_extractor(domain_key).extract(case)
+            except Exception as exc:  # noqa: BLE001
+                raise OaError(
+                    "DEPENDENCY", f"{domain_key} 抽取服务不可用：{exc}", 503
+                ) from exc
+            prediction = postprocess_p3(prediction, case)
+            draft = draft_model.model_validate(prediction.fields)
+            missing = prediction.missing_fields
+        else:
+            fields = input_data.get("fields") or input_data.get("draft")
+            if not isinstance(fields, dict) or not fields:
+                raise OaError(
+                    "VALIDATION_ERROR",
+                    f"{domain_key} 需要 text 或结构化 fields 输入",
+                    400,
+                )
+            draft = draft_model.model_validate(fields)
+            missing = []
         report = validator(draft, context)
         view = self.request_service.create_draft(
             draft, context, actor_id, form_type=domain_key
@@ -558,7 +588,12 @@ class CanonicalService:
             "submittable": report.submittable,
             "fields": draft.model_dump(mode="json"),
             "validation": view["validation"],
+            "missing": list(missing),
             "approvalChain": view["approvalChain"],
+            "retrieval": [
+                hit.to_dict()
+                for hit in self.retrieval.search(text or "", domain_key, context)
+            ],
         }
         task.updated_at = datetime.now(timezone.utc)
         task.add_event(
@@ -848,6 +883,11 @@ class CanonicalService:
         if domain_key not in self._p2_extractors:
             self._p2_extractors[domain_key] = self.p2_extractor_factory(domain_key)
         return self._p2_extractors[domain_key]
+
+    def _get_p3_extractor(self, domain_key: str) -> Any:
+        if domain_key not in self._p3_extractors:
+            self._p3_extractors[domain_key] = self.p3_extractor_factory(domain_key)
+        return self._p3_extractors[domain_key]
 
     def _execute_pending(
         self, task: CanonicalTask, actor_id: str, comment: str | None

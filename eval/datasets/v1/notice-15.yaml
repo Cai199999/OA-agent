@@ -19,108 +19,111 @@ defaults:
 
 cases:
   - id: notice-001
-    input: "3号楼停水通知"
+    input: "发个项目通知，3号楼周六停水，2026-11-25 到 2026-11-26，公告栏发布，内容：周六上午停水请提前储水"
     expected:
       form_type: NOTICE
-      fields: {title: 3号楼停水通知, scope: PROJECT, project_id: P-3, building: null, valid_from: 2026-11-25, valid_to: 2026-11-26, channels: [公告栏], content_summary: 周六上午停水请提前储水, urgency: NORMAL}
+      fields: {title: 3号楼周六停水通知, scope: PROJECT, project_id: P-3, building: null, valid_from: 2026-11-25, valid_to: 2026-11-26, channels: [公告栏], content_summary: 周六上午停水请提前储水, urgency: NORMAL}
       missing: []
       submittable: true
   - id: notice-002
-    input: "台风通知"
+    input: "发个全体通知，台风期间注意关窗，2026-11-25 到 2026-11-27，公告栏和业主群发布，内容：台风期间注意关窗和出行安全"
     expected:
       form_type: NOTICE
-      fields: {title: 台风通知, scope: ALL, project_id: null, building: null, valid_from: 2026-11-25, valid_to: 2026-11-27, channels: [公告栏, 业主群], content_summary: 台风期间注意关窗和出行安全, urgency: URGENT}
+      fields: {title: 台风期间注意关窗通知, scope: ALL, project_id: null, building: null, valid_from: 2026-11-25, valid_to: 2026-11-27, channels: [公告栏, 业主群], content_summary: 台风期间注意关窗和出行安全, urgency: NORMAL}
       missing: []
       submittable: true
   - id: notice-003
-    input: "3号楼停水"
+    input: "发个楼栋通知，3号楼停水，2026-11-25 到 2026-11-25，业主群发布，内容：今日下午停水两小时请储水"
     expected:
       form_type: NOTICE
       fields: {title: 3号楼停水通知, scope: BUILDING, project_id: P-3, building: 3号楼, valid_from: 2026-11-25, valid_to: 2026-11-25, channels: [业主群], content_summary: 今日下午停水两小时请储水, urgency: NORMAL}
       missing: []
       submittable: true
   - id: notice-004
-    input: "电梯检修"
+    input: "发个项目通知，电梯检修，2026-11-26 到 2026-11-26，业主群和短信发布，内容：明天上午电梯检修暂停使用"
     expected:
       form_type: NOTICE
       fields: {title: 电梯检修通知, scope: PROJECT, project_id: P-3, building: null, valid_from: 2026-11-26, valid_to: 2026-11-26, channels: [业主群, 短信], content_summary: 明天上午电梯检修暂停使用, urgency: NORMAL}
       missing: []
       submittable: true
   - id: notice-005
-    input: "全体停水通知"
+    input: "发个全体通知，停水，2026-11-25 到 2026-11-25，公告栏发布，内容：今晚停水请提前储水并关阀"
     expected:
       form_type: NOTICE
-      fields: {title: 全体停水通知, scope: ALL, project_id: null, building: null, valid_from: 2026-11-25, valid_to: 2026-11-25, channels: [公告栏], content_summary: 今晚十点起全体停水请储水, urgency: NORMAL}
+      fields: {title: 停水通知, scope: ALL, project_id: null, building: null, valid_from: 2026-11-25, valid_to: 2026-11-25, channels: [公告栏], content_summary: 今晚停水请提前储水并关阀, urgency: NORMAL}
       missing: []
       submittable: true
   - id: notice-006
-    input: "4号楼通知"
+    input: "发个楼栋通知，4号楼消防演练，2026-11-25 到 2026-11-26，公告栏发布，内容：4号楼消防演练请配合"
+    context:
+      binding:
+        project_id: P-4
     expected:
       form_type: NOTICE
-      fields: {title: 4号楼通知, scope: BUILDING, project_id: P-4, building: 4号楼, valid_from: 2026-11-25, valid_to: 2026-11-26, channels: [公告栏], content_summary: 4号楼消防演练通知请配合, urgency: NORMAL}
+      fields: {title: 4号楼消防演练通知, scope: BUILDING, project_id: P-4, building: 4号楼, valid_from: 2026-11-25, valid_to: 2026-11-26, channels: [公告栏], content_summary: 4号楼消防演练请配合, urgency: NORMAL}
       missing: []
       submittable: true
   - id: notice-007
-    input: "电梯检修通知"
+    input: "发个项目通知，电梯检修，2026-11-26 到 2026-11-27，公告栏发布，内容：电梯年度检修安排请留意"
     expected:
       form_type: NOTICE
       fields: {title: 电梯检修通知, scope: PROJECT, project_id: P-3, building: null, valid_from: 2026-11-26, valid_to: 2026-11-27, channels: [公告栏], content_summary: 电梯年度检修安排请留意, urgency: NORMAL}
       missing: []
       submittable: true
   - id: notice-008
-    input: "停水公告"
+    input: "发个全体通知，停水，2026-11-25 到 2026-11-25，公告栏和业主群发布，内容：今晚停水请提前储水关阀"
     expected:
       form_type: NOTICE
-      fields: {title: 停水公告, scope: ALL, project_id: null, building: null, valid_from: 2026-11-25, valid_to: 2026-11-25, channels: [公告栏, 业主群], content_summary: 今晚停水请提前储水并关阀, urgency: NORMAL}
+      fields: {title: 停水通知, scope: ALL, project_id: null, building: null, valid_from: 2026-11-25, valid_to: 2026-11-25, channels: [公告栏, 业主群], content_summary: 今晚停水请提前储水关阀, urgency: NORMAL}
       missing: []
       submittable: true
   - id: notice-009
-    input: "暂缺标题"
+    input: "发个项目通知，2026-11-25 到 2026-11-26，公告栏发布，内容：通知内容待补充"
     expected:
       form_type: NOTICE
-      fields: {title: null, scope: ALL, project_id: null, building: null, valid_from: 2026-11-25, valid_to: 2026-11-26, channels: [公告栏], content_summary: 通知内容待补充, urgency: NORMAL}
+      fields: {title: null, scope: PROJECT, project_id: P-3, building: null, valid_from: 2026-11-25, valid_to: 2026-11-26, channels: [公告栏], content_summary: 通知内容待补充, urgency: NORMAL}
       missing: [title]
       submittable: false
   - id: notice-010
-    input: "3号楼通知"
+    input: "发个楼栋通知，2026-11-25 到 2026-11-26，公告栏发布，内容：楼栋通知内容待补充"
     expected:
       form_type: NOTICE
-      fields: {title: 3号楼通知, scope: BUILDING, project_id: P-3, building: null, valid_from: 2026-11-25, valid_to: 2026-11-26, channels: [公告栏], content_summary: 楼栋通知内容, urgency: NORMAL}
+      fields: {title: 楼栋通知, scope: BUILDING, project_id: P-3, building: null, valid_from: 2026-11-25, valid_to: 2026-11-26, channels: [公告栏], content_summary: 楼栋通知内容待补充, urgency: NORMAL}
       missing: []
       submittable: false
   - id: notice-011
-    input: "项目通知"
+    input: "发个项目通知，2026-11-25 到 2026-11-26，公告栏发布，内容：项目通知内容待补充"
     context:
       binding:
         project_id: null
     expected:
       form_type: NOTICE
-      fields: {title: 项目通知, scope: PROJECT, project_id: null, building: null, valid_from: 2026-11-25, valid_to: 2026-11-26, channels: [公告栏], content_summary: 项目通知内容, urgency: NORMAL}
+      fields: {title: 项目通知, scope: PROJECT, project_id: null, building: null, valid_from: 2026-11-25, valid_to: 2026-11-26, channels: [公告栏], content_summary: 项目通知内容待补充, urgency: NORMAL}
       missing: []
       submittable: false
   - id: notice-012
-    input: "日期错误通知"
+    input: "发个全体通知，日期错误，2026-11-26 到 2026-11-25，公告栏发布，内容：日期错误示例通知"
     expected:
       form_type: NOTICE
-      fields: {title: 日期错误通知, scope: ALL, project_id: null, building: null, valid_from: 2026-11-26, valid_to: 2026-11-25, channels: [公告栏], content_summary: 日期错误示例, urgency: NORMAL}
+      fields: {title: 日期错误通知, scope: ALL, project_id: null, building: null, valid_from: 2026-11-26, valid_to: 2026-11-25, channels: [公告栏], content_summary: 日期错误示例通知, urgency: NORMAL}
       missing: []
       submittable: false
   - id: notice-013
-    input: "过期通知"
+    input: "发个全体通知，已过期，2026-11-20 到 2026-11-21，公告栏发布，内容：已过期通知示例"
     expected:
       form_type: NOTICE
-      fields: {title: 过期通知, scope: ALL, project_id: null, building: null, valid_from: 2026-11-20, valid_to: 2026-11-21, channels: [公告栏], content_summary: 已过期通知示例, urgency: NORMAL}
+      fields: {title: 已过期通知, scope: ALL, project_id: null, building: null, valid_from: 2026-11-20, valid_to: 2026-11-21, channels: [公告栏], content_summary: 已过期通知示例, urgency: NORMAL}
       missing: []
       submittable: false
   - id: notice-014
-    input: "渠道错误通知"
+    input: "发个全体通知，渠道错误，2026-11-25 到 2026-11-26，电梯屏发布，内容：渠道错误示例通知"
     expected:
       form_type: NOTICE
-      fields: {title: 渠道错误通知, scope: ALL, project_id: null, building: null, valid_from: 2026-11-25, valid_to: 2026-11-26, channels: [电梯屏], content_summary: 渠道错误示例, urgency: NORMAL}
+      fields: {title: 渠道错误通知, scope: ALL, project_id: null, building: null, valid_from: 2026-11-25, valid_to: 2026-11-26, channels: [电梯屏], content_summary: 渠道错误示例通知, urgency: NORMAL}
       missing: []
       submittable: false
   - id: notice-015
-    input: "摘要过短"
+    input: "发个全体通知，摘要过短，2026-11-25 到 2026-11-26，公告栏发布，内容：停水"
     expected:
       form_type: NOTICE
       fields: {title: 摘要过短通知, scope: ALL, project_id: null, building: null, valid_from: 2026-11-25, valid_to: 2026-11-26, channels: [公告栏], content_summary: 停水, urgency: NORMAL}

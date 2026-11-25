@@ -41,6 +41,44 @@ class FakeExtractor:
         )
 
 
+class FakeNoticeExtractor:
+    def extract(self, case):
+        return Prediction(
+            form_type=FormType.NOTICE,
+            fields={
+                "title": "3号楼停水通知",
+                "scope": "PROJECT",
+                "project_id": "P-3",
+                "building": None,
+                "valid_from": date(2026, 11, 25),
+                "valid_to": date(2026, 11, 26),
+                "channels": ["公告栏"],
+                "content_summary": "周六上午停水请提前储水",
+                "urgency": "NORMAL",
+            },
+            missing_fields=[],
+            submittable=True,
+        )
+
+
+class FakeArchiveExtractor:
+    def extract(self, case):
+        return Prediction(
+            form_type=FormType.ARCHIVE,
+            fields={
+                "file_name": "合同.pdf",
+                "doc_type": "CONTRACT",
+                "year": 2026,
+                "security_level": "INTERNAL",
+                "retention_years": 5,
+                "project_id": "P-3",
+                "keywords": ["合同"],
+            },
+            missing_fields=[],
+            submittable=True,
+        )
+
+
 class FakeMatterExtractor:
     def extract(self, case):
         return Prediction(
@@ -94,6 +132,9 @@ def service() -> CanonicalService:
         extractor_factory=FakeExtractor,
         matter_extractor_factory=FakeMatterExtractor,
         p2_extractor_factory=lambda domain: FakeMeetingExtractor(),
+        p3_extractor_factory=lambda domain: (
+            FakeNoticeExtractor() if domain == "NOTICE" else FakeArchiveExtractor()
+        ),
     )
     engine.dispose()
 
@@ -262,22 +303,20 @@ def test_cancel_pending_confirmation(service: CanonicalService) -> None:
 def test_notice_directory_dashboard(service: CanonicalService) -> None:
     notice = service.execute(
         "oa.notice.draft",
-        {
-            "fields": {
-                "title": "3号楼停水通知",
-                "scope": "PROJECT",
-                "project_id": "P-3",
-                "valid_from": "2026-11-25",
-                "valid_to": "2026-11-26",
-                "channels": ["公告栏"],
-                "content_summary": "周六上午停水请提前储水",
-            }
-        },
+        {"text": "发个通知，3号楼周六停水，主送全体业主"},
         "30001",
     )
     assert notice["status"] == "SUCCEEDED"
     assert notice["output"]["formType"] == "NOTICE"
     assert notice["output"]["draftNo"]
+
+    archive = service.execute(
+        "oa.archive.draft",
+        {"text": "把合同.pdf归档到2026年，内部，5年"},
+        "30001",
+    )
+    assert archive["status"] == "SUCCEEDED"
+    assert archive["output"]["formType"] == "ARCHIVE"
 
     directory = service.execute("oa.directory.query", {"text": "3号楼"}, "30001")
     assert directory["status"] == "SUCCEEDED"

@@ -38,9 +38,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--form",
-        choices=("leave", "matter", "meeting", "seal", "purchase"),
+        choices=(
+            "leave",
+            "matter",
+            "meeting",
+            "seal",
+            "purchase",
+            "notice",
+            "archive",
+        ),
         default="leave",
-        help="评测域：leave / matter / meeting / seal / purchase",
+        help="评测域：leave / matter / meeting / seal / purchase / notice / archive",
     )
     parser.add_argument("--dataset", default="eval/datasets/v1", help="数据集目录")
     parser.add_argument(
@@ -210,7 +218,17 @@ def main(argv: list[str] | None = None) -> int:
         from flow_agent.eval.matter_runner import run_matter
 
         return run_matter(args, settings)
-    if args.form in {"meeting", "seal", "purchase"} and not args.report_only:
+    if (
+        args.form
+        in {
+            "meeting",
+            "seal",
+            "purchase",
+            "notice",
+            "archive",
+        }
+        and not args.report_only
+    ):
         from flow_agent.eval.p2_runner import run_p2
 
         return run_p2(args, settings)

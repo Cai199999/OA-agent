@@ -47,24 +47,24 @@ cases:
       missing: []
       submittable: true
   - id: archive-005
-    input: "照片.jpg"
+    input: "照片.jpg，2026 年，内部，5 年"
     expected:
       form_type: ARCHIVE
-      fields: {file_name: 照片.jpg, doc_type: OTHER, year: 2025, security_level: PUBLIC, retention_years: 3, project_id: null, keywords: [照片]}
+      fields: {file_name: 照片.jpg, doc_type: OTHER, year: 2026, security_level: INTERNAL, retention_years: 5, project_id: null, keywords: [照片]}
       missing: []
       submittable: true
   - id: archive-006
-    input: "协议.pdf"
+    input: "秘密合同.pdf，2026 年归档"
     expected:
       form_type: ARCHIVE
-      fields: {file_name: 协议.pdf, doc_type: CONTRACT, year: 2026, security_level: SECRET, retention_years: 10, project_id: P-3, keywords: [协议]}
+      fields: {file_name: 秘密合同.pdf, doc_type: CONTRACT, year: 2026, security_level: SECRET, retention_years: 10, project_id: P-3, keywords: [秘密, 合同]}
       missing: []
       submittable: true
   - id: archive-007
-    input: "月报.docx"
+    input: "月报.docx，2026 年归档"
     expected:
       form_type: ARCHIVE
-      fields: {file_name: 月报.docx, doc_type: REPORT, year: 2025, security_level: INTERNAL, retention_years: 5, project_id: P-3, keywords: [月报]}
+      fields: {file_name: 月报.docx, doc_type: REPORT, year: 2026, security_level: INTERNAL, retention_years: 5, project_id: P-3, keywords: [月报]}
       missing: []
       submittable: true
   - id: archive-008
@@ -75,35 +75,35 @@ cases:
       missing: []
       submittable: true
   - id: archive-009
-    input: "无文件名"
+    input: "合同，2026 年，内部，5 年，无文件名"
     expected:
       form_type: ARCHIVE
       fields: {file_name: null, doc_type: CONTRACT, year: 2026, security_level: INTERNAL, retention_years: 5, project_id: P-3, keywords: [合同]}
       missing: [file_name]
       submittable: false
   - id: archive-010
-    input: "程序.exe"
+    input: "其他程序.exe，2026 年，内部，5 年"
     expected:
       form_type: ARCHIVE
-      fields: {file_name: 程序.exe, doc_type: OTHER, year: 2026, security_level: INTERNAL, retention_years: 5, project_id: null, keywords: [程序]}
+      fields: {file_name: 其他程序.exe, doc_type: OTHER, year: 2026, security_level: INTERNAL, retention_years: 5, project_id: null, keywords: [程序]}
       missing: []
       submittable: false
   - id: archive-011
-    input: "旧文件.pdf"
+    input: "旧文件.pdf，1999 年归档"
     expected:
       form_type: ARCHIVE
       fields: {file_name: 旧文件.pdf, doc_type: OTHER, year: 1999, security_level: INTERNAL, retention_years: 5, project_id: null, keywords: [旧文件]}
       missing: []
       submittable: false
   - id: archive-012
-    input: "未来文件.pdf"
+    input: "未来文件.pdf，2030 年归档"
     expected:
       form_type: ARCHIVE
       fields: {file_name: 未来文件.pdf, doc_type: OTHER, year: 2030, security_level: INTERNAL, retention_years: 5, project_id: null, keywords: [未来文件]}
       missing: []
       submittable: false
   - id: archive-013
-    input: "公开通知.pdf"
+    input: "公开通知.pdf，2026 年，保管 1 年"
     expected:
       form_type: ARCHIVE
       fields: {file_name: 公开通知.pdf, doc_type: NOTICE, year: 2026, security_level: PUBLIC, retention_years: 1, project_id: null, keywords: [通知]}
@@ -120,7 +120,7 @@ cases:
       missing: []
       submittable: false
   - id: archive-015
-    input: "无关键词.pdf"
+    input: "无关键词.pdf，2026 年，内部，5 年，不填关键词"
     expected:
       form_type: ARCHIVE
       fields: {file_name: 无关键词.pdf, doc_type: OTHER, year: 2026, security_level: INTERNAL, retention_years: 5, project_id: null, keywords: []}
