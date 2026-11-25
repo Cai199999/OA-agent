@@ -10,6 +10,7 @@ from flow_agent.api.agent_card import router as agent_card_router
 from flow_agent.api.canonical import router as canonical_router
 from flow_agent.api.health import router as health_router
 from flow_agent.api.oa import router as oa_router
+from flow_agent.api.preview import router as preview_router
 from flow_agent.common.errors import OaError
 from flow_agent.config import get_settings
 
@@ -25,6 +26,7 @@ app.include_router(health_router)
 app.include_router(oa_router)
 app.include_router(agent_card_router)
 app.include_router(canonical_router)
+app.include_router(preview_router)
 
 
 @app.exception_handler(OaError)

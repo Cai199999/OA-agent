@@ -65,6 +65,7 @@ class Settings(BaseSettings):
     eval_dataset_version: str = "v1"
     eval_output_dir: str = "eval/runs"
     knowledge_dir: str = "data/knowledge"
+    preview_base_url: str = "http://127.0.0.1:8810"
 
     # 附件（P1 延后）
     minio_enabled: bool = False

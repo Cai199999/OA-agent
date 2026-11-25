@@ -353,6 +353,20 @@ class RequestService:
         with self.session_factory() as session:
             return self._view(self._get(session, key))
 
+    def list_recent(self, limit: int = 20) -> list[dict[str, Any]]:
+        with self.session_factory() as session:
+            rows = (
+                session.execute(
+                    select(Request)
+                    .options(*_LOAD_OPTIONS)
+                    .order_by(Request.id.desc())
+                    .limit(limit)
+                )
+                .scalars()
+                .all()
+            )
+            return [self._view(row) for row in rows]
+
     def list_my_requests(self, actor_id: str) -> list[dict[str, Any]]:
         with self.session_factory() as session:
             rows = (

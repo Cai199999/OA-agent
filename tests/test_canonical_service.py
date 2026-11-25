@@ -176,6 +176,7 @@ def test_draft_submit_confirm_and_query(service: CanonicalService) -> None:
     assert draft["status"] == "SUCCEEDED"
     assert draft["output"]["submittable"] is True
     assert draft["output"]["retrieval"]
+    assert "/preview/drafts/" in draft["output"]["summary"]
     draft_no = draft["output"]["draftNo"]
 
     again = service.execute(
@@ -259,6 +260,17 @@ def test_meeting_draft_submit_confirm(service: CanonicalService) -> None:
     )
     assert confirmed["status"] == "SUCCEEDED"
     assert confirmed["output"]["requestNo"].startswith("MT-")
+
+
+def test_submit_latest_draft_without_number(service: CanonicalService) -> None:
+    service.execute(
+        "oa.request.draft",
+        {"text": "下周一请一天事假，家里有事"},
+        "10001",
+    )
+    pending = service.execute("oa.request.submit", {}, "10001")
+    assert pending["status"] == "WAITING_CONFIRM"
+    assert pending["confirmation"]["token"]
 
 
 def test_submit_reject(service: CanonicalService) -> None:

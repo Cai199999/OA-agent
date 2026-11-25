@@ -171,7 +171,14 @@
   - R3 严格准确率：会议室 85%、用印 95%、采购 100%、公告 80%、归档 93.33%；
   - 五域误放行 0；报告 `docs/eval/2026-11-25-r4-strict-accuracy.md`；测试 130/130。
 
+- A4 预览已实现（2026-11-25）：
+  - `/preview` 目录（最近单据可点）、标准请假单、标准物业服务合同；
+  - `/preview/drafts/{no}`、`/preview/requests/{no}` 动态单据；
+  - A4 版式、打印/PDF、规则/审批链/证据/签字栏；
+  - Canonical 输出新增 `title`/`summary`/`previewUrl`，底座聊天卡片可显示标题与摘要；
+  - 底座未改动；报告 `docs/eval/2026-11-25-preview-ui.md`；测试 133/133。
+
 ## 下一步
 
 1. S9：演示脚本、总报告、面试材料。
-2. 可选：Redis Stream 适配、Milvus/Neo4j 演示。 
+2. 可选：底座 UI 内嵌预览按钮、Redis Stream 适配、Milvus/Neo4j 演示。 

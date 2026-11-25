@@ -50,6 +50,7 @@ from flow_agent.extraction.p2 import P2Extractor, postprocess_p2
 from flow_agent.extraction.p3 import P3Extractor, postprocess_p3
 from flow_agent.extraction.postprocess import postprocess_matter, postprocess_prediction
 from flow_agent.generation.clarify import questions_for
+from flow_agent.preview.renderer import FORM_TITLES, preview_url, summary_for
 from flow_agent.retrieval.service import RetrievalService
 from flow_agent.services.dashboard import DashboardService
 from flow_agent.services.directory import DirectoryService
@@ -389,6 +390,7 @@ class CanonicalService:
         task.status = "SUCCEEDED"
         task.output = {
             "draftNo": view["draftNo"],
+            "formType": "LEAVE",
             "status": view["status"],
             "submittable": report.submittable,
             "fields": view["fields"],
@@ -647,19 +649,39 @@ class CanonicalService:
     ) -> CanonicalTask:
         draft_no = input_data.get("draftNo") or input_data.get("draft_no")
         if not draft_no:
-            raise OaError("VALIDATION_ERROR", "缺少 draftNo", 400)
+            # 对话里“提交这个草稿”通常不会带编号：取该 Actor 最新可提交草稿。
+            for item in self.request_service.list_my_requests(actor_id):
+                if item["status"] in {"DRAFT", "RETURNED"}:
+                    draft_no = item["draftNo"]
+                    break
+        if not draft_no:
+            raise OaError("VALIDATION_ERROR", "缺少 draftNo，且没有可提交草稿", 400)
         draft = self.request_service.get(str(draft_no))
         task = self._task(actor_id)
         task.status = "WAITING_CONFIRM"
-        task.output = {"draftNo": draft["draftNo"], "fields": draft["fields"]}
+        task.output = {
+            "draftNo": draft["draftNo"],
+            "formType": draft.get("formType"),
+            "fields": draft["fields"],
+        }
         token = secrets.token_urlsafe(24)
         task.confirmation_token = token
         task.expires_at = datetime.now(timezone.utc) + timedelta(
             seconds=_CONFIRM_TTL_SECONDS
         )
+        form_labels = {
+            "LEAVE": "请假单",
+            "MATTER": "公文",
+            "MEETING": "会议室预约",
+            "SEAL": "用印申请",
+            "PURCHASE": "采购/维修立项",
+            "NOTICE": "公告/通知",
+            "ARCHIVE": "归档元数据",
+        }
+        form_type = draft.get("formType") or "LEAVE"
         task.confirmation = {
             "token": token,
-            "title": "确认提交请假单",
+            "title": f"确认提交{form_labels.get(form_type, '单据')}",
             "riskLevel": "MEDIUM",
             "status": "PENDING",
             "fields": _confirmation_fields(draft["fields"]),
@@ -710,7 +732,12 @@ class CanonicalService:
         view = self.request_service.get(str(key))
         task = self._task(actor_id)
         task.status = "WAITING_CONFIRM"
-        task.output = {"draftNo": view["draftNo"], "requestNo": view["requestNo"]}
+        task.output = {
+            "draftNo": view["draftNo"],
+            "requestNo": view["requestNo"],
+            "formType": view.get("formType"),
+            "fields": view.get("fields") or {},
+        }
         token = secrets.token_urlsafe(24)
         task.confirmation_token = token
         task.expires_at = datetime.now(timezone.utc) + timedelta(
@@ -934,10 +961,16 @@ class CanonicalService:
             self.store.put(task)
 
     def _view(self, task: CanonicalTask) -> dict[str, Any]:
+        output = task.output
+        if isinstance(output, dict) and (
+            output.get("draftNo") or output.get("requestNo")
+        ):
+            kind = "requests" if output.get("requestNo") else "drafts"
+            output = _decorate_output(dict(output), output, kind)
         return {
             "taskId": task.task_id,
             "status": task.status,
-            "output": task.output,
+            "output": output,
             "error": task.error,
             "confirmation": task.confirmation,
             "confirmationExpiresAt": _iso(task.expires_at) if task.expires_at else None,
@@ -946,6 +979,37 @@ class CanonicalService:
             "cancelSupported": True,
             "events": task.events,
         }
+
+
+def _decorate_view(view: dict[str, Any], kind: str = "requests") -> dict[str, Any]:
+    """给底座 UI 增加可读标题/摘要/预览地址。"""
+
+    key = view.get("requestNo") or view.get("draftNo") or ""
+    form_type = view.get("formType") or "LEAVE"
+    decorated = dict(view)
+    decorated["title"] = FORM_TITLES.get(form_type, "单据审批单")
+    decorated["summary"] = (
+        summary_for(view) + f"；预览：{preview_url(key, kind)}"
+        if key
+        else summary_for(view)
+    )
+    decorated["previewUrl"] = preview_url(key, kind) if key else ""
+    return decorated
+
+
+def _decorate_output(
+    output: dict[str, Any], view: dict[str, Any], kind: str = "drafts"
+) -> dict[str, Any]:
+    key = view.get("requestNo") or view.get("draftNo") or ""
+    form_type = view.get("formType") or "LEAVE"
+    output["title"] = FORM_TITLES.get(form_type, "单据审批单")
+    output["summary"] = (
+        summary_for(view) + f"；预览：{preview_url(key, kind)}"
+        if key
+        else summary_for(view)
+    )
+    output["previewUrl"] = preview_url(key, kind) if key else ""
+    return output
 
 
 def _text_input(input_data: dict[str, Any]) -> str | None:
