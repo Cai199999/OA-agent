@@ -1,4 +1,4 @@
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -16,7 +16,7 @@ from flow_agent.domain.common.enums import (
 )
 from flow_agent.extraction.leave import Prediction
 from flow_agent.persistence.models import Base
-from flow_agent.services.canonical_service import CanonicalService
+from flow_agent.services.canonical_service import CanonicalService, CanonicalTask
 from flow_agent.services.request_service import RequestService
 
 
@@ -237,6 +237,22 @@ def test_matter_draft_submit_confirm(service: CanonicalService) -> None:
     )
     assert confirmed["status"] == "SUCCEEDED"
     assert confirmed["output"]["requestNo"].startswith("GW-")
+
+
+def test_expiry_handles_naive_mysql_datetime(service: CanonicalService) -> None:
+    future = (datetime.now(timezone.utc) + timedelta(seconds=60)).replace(tzinfo=None)
+    active = CanonicalTask(task_id="naive-future", status="WAITING_CONFIRM",
+                           expires_at=future)
+    service._check_expiry(active)
+    assert active.status == "WAITING_CONFIRM"
+
+    past = (datetime.now(timezone.utc) - timedelta(seconds=60)).replace(tzinfo=None)
+    expired = CanonicalTask(task_id="naive-past", status="WAITING_CONFIRM",
+                            expires_at=past)
+    service._check_expiry(expired)
+    assert expired.status == "FAILED"
+    assert expired.error is not None
+    assert expired.error["code"] == "CONFIRM_EXPIRED"
 
 
 def test_meeting_draft_submit_confirm(service: CanonicalService) -> None:

@@ -961,10 +961,14 @@ class CanonicalService:
         raise OaError("TASK_STATE_CONFLICT", "待确认动作无效", 409)
 
     def _check_expiry(self, task: CanonicalTask) -> None:
+        expires_at = task.expires_at
+        if expires_at is not None and expires_at.tzinfo is None:
+            # MySQL DateTime 读出为 naive；统一按 UTC 处理，避免 aware/naive 比较抛 500。
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
         if (
             task.status == "WAITING_CONFIRM"
-            and task.expires_at is not None
-            and datetime.now(timezone.utc) > task.expires_at
+            and expires_at is not None
+            and datetime.now(timezone.utc) > expires_at
         ):
             task.status = "FAILED"
             task.error = {
