@@ -1,4 +1,4 @@
-from datetime import date, time
+from datetime import date, time, timedelta
 from decimal import Decimal
 
 import pytest
@@ -105,7 +105,8 @@ class FakeMeetingExtractor:
             form_type=FormType.MEETING,
             fields={
                 "room_name": "3号楼会议室",
-                "meeting_date": date(2026, 11, 25),
+                # 相对当前测试时间取未来一天，避免固定日期过期导致“过去时间”规则拦截。
+                "meeting_date": case.now.date() + timedelta(days=1),
                 "start_time": time(10, 0),
                 "end_time": time(11, 0),
                 "attendees": 5,
