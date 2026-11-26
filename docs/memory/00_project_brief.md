@@ -225,6 +225,21 @@
   - 7 域 / 170 回放 / 67 规则 / 44-45 路由 / hit@3 100% / OA 152 + 底座 82 测试；
   - 明确“自造回放集满分 ≠ 生产泛化”，不硬吹上线。
 
+## 2026-11-26 OA 1.1.0 任务级 Skills
+
+- Manifest / Agent Card 升级 `1.1.0`，新增 12 个 Skills：
+  `oa.leave`、`oa.matter`、`oa.meeting`、`oa.seal`、`oa.purchase`、`oa.notice`、
+  `oa.archive`、`oa.workflow`、`oa.profile`、`oa.knowledge`、`oa.directory`、`oa.dashboard`。
+- 任务请求新增 `skillId`：
+  - 未知 Skill → 404 `SKILL_NOT_FOUND`；
+  - `taskType` 不属于 Skill → 400 `SKILL_TASK_MISMATCH`；
+  - 不传 `skillId` 的旧调用完全兼容。
+- 任务视图返回 `skillId`；`fa_canonical_task.skill_id` 落库（Alembic `d7e9f3a2b6c1`）。
+- 主 Agent 侧：OA Card `1.1.0 / 18 能力 / 12 Skill`；
+  `oa.request.draft`、`oa.request.submit` 任务均带 `skillId=oa.leave`，
+  请假提交确认成功；主平台真实 E2E **101/101**。
+- OA pytest：**162/162**。
+
 ## 下一步
 
 1. S9：演示脚本、总报告、面试材料。

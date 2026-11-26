@@ -260,6 +260,7 @@ class CanonicalTaskRecord(Base):
     __tablename__ = "fa_canonical_task"
 
     task_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    skill_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(32), default="PENDING", index=True)
     output_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     error_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)

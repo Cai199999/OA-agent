@@ -45,6 +45,7 @@ class SqlCanonicalTaskStore:
     def put(self, task: CanonicalTask) -> None:
         row = CanonicalTaskRecord(
             task_id=task.task_id,
+            skill_id=task.skill_id,
             status=task.status,
             output_json=_jsonable(task.output),
             error_json=_jsonable(task.error),
@@ -90,6 +91,7 @@ class SqlCanonicalTaskStore:
     def _to_task(self, row: CanonicalTaskRecord) -> CanonicalTask:
         return CanonicalTask(
             task_id=row.task_id,
+            skill_id=row.skill_id,
             status=row.status,
             output=row.output_json,
             error=row.error_json,

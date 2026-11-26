@@ -18,6 +18,7 @@ router = APIRouter(prefix="/agent/v1", tags=["canonical"])
 
 class TaskRequest(BaseModel):
     taskType: str
+    skillId: str | None = None
     input: dict[str, Any] = Field(default_factory=dict)
     clientTaskId: str | None = None
     executionMode: str | None = None
@@ -55,6 +56,7 @@ def submit_task(
         actor_id,
         body.clientTaskId,
         trace_id,
+        body.skillId,
     )
 
 

@@ -74,6 +74,7 @@ class CanonicalTask:
     confirmation_token: str | None = None
     pending: dict[str, Any] | None = None
     actor_id: str | None = None
+    skill_id: str | None = None
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     expires_at: datetime | None = None
@@ -153,11 +154,12 @@ class CanonicalService:
             "agentId": "oa-entry-agent",
             "name": "协同办公入口 Agent",
             "description": "请假、公文/事项入口：抽取、规则校验、确认、审批、证据",
-            "version": "1.0.0",
+            "version": "1.1.0",
             "protocol": "agent-task-v1",
             "protocolVersion": "1.0",
             "a2aCompatibility": "canonical-http",
             "capabilities": _CAPABILITIES,
+            "skills": _SKILLS,
             "endpoints": {
                 "health": "/health",
                 "ready": "/ready",
@@ -177,6 +179,15 @@ class CanonicalService:
     def manifest(self) -> dict[str, Any]:
         return {
             "agentId": "oa-entry-agent",
+            "name": "协同办公入口 Agent",
+            "version": "1.1.0",
+            "protocol": "agent-task-v1",
+            "capabilities": _CAPABILITIES,
+            "skills": _SKILLS,
+            "selection": {
+                "strategy": "skill-first",
+                "fallback": "single-capability",
+            },
             "forms": {
                 "personalInfo": {
                     "version": "v1",
@@ -234,11 +245,23 @@ class CanonicalService:
         actor_id: str,
         client_task_id: str | None = None,
         trace_id: str | None = None,
+        skill_id: str | None = None,
     ) -> dict[str, Any]:
         if client_task_id and client_task_id in self._client_tasks:
             existing = self.store.get(self._client_tasks[client_task_id])
             if existing is not None:
                 return self._view(existing)
+
+        if skill_id:
+            skill = _SKILL_MAP.get(skill_id)
+            if skill is None:
+                raise OaError("SKILL_NOT_FOUND", f"未知 Skill：{skill_id}", 404)
+            if task_type not in skill["capabilityIds"]:
+                raise OaError(
+                    "SKILL_TASK_MISMATCH",
+                    f"taskType {task_type} 不属于 Skill {skill_id}",
+                    400,
+                )
 
         handler = {
             "oa.request.draft": self._draft,
@@ -264,6 +287,8 @@ class CanonicalService:
             raise OaError("CAPABILITY_NOT_FOUND", f"未知能力：{task_type}", 404)
 
         task = handler(input_data or {}, actor_id, client_task_id, trace_id)
+        if skill_id:
+            task.skill_id = skill_id
         # 内存 store 靠对象引用；SQL store 必须显式回写最终状态。
         self.store.put(task)
         if client_task_id:
@@ -992,6 +1017,7 @@ class CanonicalService:
         return {
             "taskId": task.task_id,
             "status": task.status,
+            "skillId": task.skill_id,
             "output": output,
             "error": task.error,
             "confirmation": task.confirmation,
@@ -1331,6 +1357,185 @@ _CAPABILITIES = [
         "executionModes": ["SYNC"],
     },
 ]
+
+_SKILLS = [
+    {
+        "skillId": "oa.leave",
+        "name": "请假申请",
+        "description": "请假草稿、提交、查询与取消",
+        "capabilities": [
+            "oa.request.draft", "oa.request.submit", "oa.request.query",
+            "oa.request.cancel",
+        ],
+        "capabilityIds": [
+            "oa.request.draft", "oa.request.submit", "oa.request.query",
+            "oa.request.cancel",
+        ],
+        "partial": False,
+        "requiresConfirmation": True,
+        "mode": "MIXED",
+        "executionModes": ["SYNC"],
+    },
+    {
+        "skillId": "oa.matter",
+        "name": "公文/事项",
+        "description": "公文要素草稿、提交、查询与取消",
+        "capabilities": [
+            "oa.matter.draft", "oa.request.submit", "oa.request.query",
+            "oa.request.cancel",
+        ],
+        "capabilityIds": [
+            "oa.matter.draft", "oa.request.submit", "oa.request.query",
+            "oa.request.cancel",
+        ],
+        "partial": False,
+        "requiresConfirmation": True,
+        "mode": "MIXED",
+        "executionModes": ["SYNC"],
+    },
+    {
+        "skillId": "oa.meeting",
+        "name": "会议室预约",
+        "description": "会议室草稿、提交、查询与取消",
+        "capabilities": [
+            "oa.meeting.draft", "oa.request.submit", "oa.request.query",
+            "oa.request.cancel",
+        ],
+        "capabilityIds": [
+            "oa.meeting.draft", "oa.request.submit", "oa.request.query",
+            "oa.request.cancel",
+        ],
+        "partial": False,
+        "requiresConfirmation": True,
+        "mode": "MIXED",
+        "executionModes": ["SYNC"],
+    },
+    {
+        "skillId": "oa.seal",
+        "name": "用印申请",
+        "description": "用印草稿、提交、查询与取消",
+        "capabilities": [
+            "oa.seal.draft", "oa.request.submit", "oa.request.query",
+            "oa.request.cancel",
+        ],
+        "capabilityIds": [
+            "oa.seal.draft", "oa.request.submit", "oa.request.query",
+            "oa.request.cancel",
+        ],
+        "partial": False,
+        "requiresConfirmation": True,
+        "mode": "MIXED",
+        "executionModes": ["SYNC"],
+    },
+    {
+        "skillId": "oa.purchase",
+        "name": "采购/维修立项",
+        "description": "采购/维修草稿、提交、查询与取消",
+        "capabilities": [
+            "oa.purchase.draft", "oa.request.submit", "oa.request.query",
+            "oa.request.cancel",
+        ],
+        "capabilityIds": [
+            "oa.purchase.draft", "oa.request.submit", "oa.request.query",
+            "oa.request.cancel",
+        ],
+        "partial": False,
+        "requiresConfirmation": True,
+        "mode": "MIXED",
+        "executionModes": ["SYNC"],
+    },
+    {
+        "skillId": "oa.notice",
+        "name": "公告/通知",
+        "description": "公告草稿、提交、查询与取消",
+        "capabilities": [
+            "oa.notice.draft", "oa.request.submit", "oa.request.query",
+            "oa.request.cancel",
+        ],
+        "capabilityIds": [
+            "oa.notice.draft", "oa.request.submit", "oa.request.query",
+            "oa.request.cancel",
+        ],
+        "partial": False,
+        "requiresConfirmation": True,
+        "mode": "MIXED",
+        "executionModes": ["SYNC"],
+    },
+    {
+        "skillId": "oa.archive",
+        "name": "文档归档",
+        "description": "归档草稿、提交、查询与取消",
+        "capabilities": [
+            "oa.archive.draft", "oa.request.submit", "oa.request.query",
+            "oa.request.cancel",
+        ],
+        "capabilityIds": [
+            "oa.archive.draft", "oa.request.submit", "oa.request.query",
+            "oa.request.cancel",
+        ],
+        "partial": False,
+        "requiresConfirmation": True,
+        "mode": "MIXED",
+        "executionModes": ["SYNC"],
+    },
+    {
+        "skillId": "oa.workflow",
+        "name": "审批待办",
+        "description": "待办/已办、审批动作与单据查询",
+        "capabilities": ["oa.workflow.todo", "oa.workflow.act", "oa.request.query"],
+        "capabilityIds": ["oa.workflow.todo", "oa.workflow.act", "oa.request.query"],
+        "partial": False,
+        "requiresConfirmation": True,
+        "mode": "MIXED",
+        "executionModes": ["SYNC"],
+    },
+    {
+        "skillId": "oa.profile",
+        "name": "办公身份",
+        "description": "办公身份读取/绑定与枚举元数据",
+        "capabilities": ["oa.profile.get", "oa.profile.bind", "oa.meta.options"],
+        "capabilityIds": ["oa.profile.get", "oa.profile.bind", "oa.meta.options"],
+        "partial": False,
+        "requiresConfirmation": False,
+        "mode": "MIXED",
+        "executionModes": ["SYNC"],
+    },
+    {
+        "skillId": "oa.knowledge",
+        "name": "制度与历史检索",
+        "description": "制度/历史单据检索，只服务草稿与规则解释",
+        "capabilities": ["oa.knowledge.search"],
+        "capabilityIds": ["oa.knowledge.search"],
+        "partial": False,
+        "requiresConfirmation": False,
+        "mode": "READ_ONLY",
+        "executionModes": ["SYNC"],
+    },
+    {
+        "skillId": "oa.directory",
+        "name": "组织通讯录",
+        "description": "按项目/部门/岗位/姓名查询审批人",
+        "capabilities": ["oa.directory.query"],
+        "capabilityIds": ["oa.directory.query"],
+        "partial": False,
+        "requiresConfirmation": False,
+        "mode": "READ_ONLY",
+        "executionModes": ["SYNC"],
+    },
+    {
+        "skillId": "oa.dashboard",
+        "name": "基础看板",
+        "description": "单据量、审批、知识卡与 Outbox 只读聚合",
+        "capabilities": ["oa.dashboard.summary"],
+        "capabilityIds": ["oa.dashboard.summary"],
+        "partial": False,
+        "requiresConfirmation": False,
+        "mode": "READ_ONLY",
+        "executionModes": ["SYNC"],
+    },
+]
+
+_SKILL_MAP = {skill["skillId"]: skill for skill in _SKILLS}
 
 _PERMISSIONS = {
     "agentUse": "agent:oa-entry-agent:use",

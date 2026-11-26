@@ -14,6 +14,7 @@ from flow_agent.domain.common.enums import (
     SecurityLevel,
     Urgency,
 )
+from flow_agent.common.errors import OaError
 from flow_agent.extraction.leave import Prediction
 from flow_agent.persistence.models import Base
 from flow_agent.services.canonical_service import CanonicalService, CanonicalTask
@@ -162,9 +163,66 @@ def test_card_and_manifest(service: CanonicalService) -> None:
         assert any(item["capabilityId"] == capability for item in card["capabilities"])
     assert card["permissions"]["agentUse"] == "agent:oa-entry-agent:use"
     assert "internalToken" not in str(card)
+    assert card["version"] == "1.1.0"
+    skill_ids = {item["skillId"] for item in card["skills"]}
+    assert {"oa.leave", "oa.matter", "oa.meeting", "oa.seal", "oa.purchase"} <= skill_ids
+    assert "oa.workflow" in skill_ids and "oa.knowledge" in skill_ids
 
     manifest = service.manifest()
+    assert manifest["version"] == "1.1.0"
+    assert manifest["selection"]["strategy"] == "skill-first"
+    assert {item["skillId"] for item in manifest["skills"]} == skill_ids
     assert manifest["forms"]["personalInfo"]["updateCapability"] == "oa.profile.bind"
+
+
+def test_skill_id_validated_and_persisted(service: CanonicalService) -> None:
+    view = service.execute(
+        "oa.request.draft",
+        {"text": "下周一请一天事假，家里有事"},
+        "10001",
+        skill_id="oa.leave",
+    )
+
+    assert view["status"] == "SUCCEEDED"
+    assert view["skillId"] == "oa.leave"
+    assert service.get_task(view["taskId"])["skillId"] == "oa.leave"
+
+
+def test_unknown_skill_is_rejected(service: CanonicalService) -> None:
+    with pytest.raises(OaError) as exc:
+        service.execute(
+            "oa.request.draft",
+            {"text": "下周一请一天事假"},
+            "10001",
+            skill_id="oa.unknown",
+        )
+
+    assert exc.value.code == "SKILL_NOT_FOUND"
+    assert exc.value.status_code == 404
+
+
+def test_skill_task_mismatch_is_rejected(service: CanonicalService) -> None:
+    with pytest.raises(OaError) as exc:
+        service.execute(
+            "oa.matter.draft",
+            {"text": "写个请示"},
+            "10001",
+            skill_id="oa.leave",
+        )
+
+    assert exc.value.code == "SKILL_TASK_MISMATCH"
+    assert exc.value.status_code == 400
+
+
+def test_task_without_skill_remains_compatible(service: CanonicalService) -> None:
+    view = service.execute(
+        "oa.request.draft",
+        {"text": "下周一请一天事假，家里有事"},
+        "10001",
+    )
+
+    assert view["status"] == "SUCCEEDED"
+    assert view["skillId"] is None
 
 
 def test_draft_submit_confirm_and_query(service: CanonicalService) -> None:
